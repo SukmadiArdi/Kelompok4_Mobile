@@ -39,11 +39,7 @@ export default function LoginScreen() {
     try {
       const res = await login(email, password);
       if (res.success) {
-        if (router.canGoBack()) {
-          router.back();
-        } else {
-          router.replace('/(tabs)/profile');
-        }
+        router.replace('/(tabs)');
       } else {
         setErrorMessage(res.message || 'Gagal masuk. Periksa data Anda.');
       }
@@ -59,11 +55,7 @@ export default function LoginScreen() {
     setSubmitting(true);
     try {
       await loginDemo();
-      if (router.canGoBack()) {
-        router.back();
-      } else {
-        router.replace('/(tabs)/profile');
-      }
+      router.replace('/(tabs)');
     } catch {
       setErrorMessage('Gagal menggunakan akun demo.');
     } finally {
@@ -78,18 +70,10 @@ export default function LoginScreen() {
         style={styles.keyboardView}>
         {/* Header bar */}
         <View style={styles.topBar}>
-          <TouchableOpacity
-            onPress={() => {
-              if (router.canGoBack()) {
-                router.back();
-              } else {
-                router.replace('/(tabs)');
-              }
-            }}
-            style={styles.backBtn}
-            activeOpacity={0.7}>
-            <Ionicons name="close" size={24} color={Colors.text} />
-          </TouchableOpacity>
+          <View style={styles.guardBadge}>
+            <Ionicons name="lock-closed" size={14} color={Colors.primary} />
+            <Text style={styles.guardBadgeText}>Protected Access</Text>
+          </View>
           <View style={styles.providerBadge}>
             <Ionicons
               name={supabaseStatus.isLive ? 'cloud-done' : 'shield-checkmark'}
@@ -147,6 +131,7 @@ export default function LoginScreen() {
                   keyboardType="email-address"
                   autoCapitalize="none"
                   autoCorrect={false}
+                  editable={!(submitting || isLoading)}
                 />
               </View>
             </View>
@@ -174,6 +159,8 @@ export default function LoginScreen() {
                   }}
                   secureTextEntry={!showPassword}
                   autoCapitalize="none"
+                  autoCorrect={false}
+                  editable={!(submitting || isLoading)}
                 />
                 <TouchableOpacity
                   onPress={() => setShowPassword(!showPassword)}
@@ -233,20 +220,6 @@ export default function LoginScreen() {
               <Text style={styles.registerLink}>Daftar Sekarang</Text>
             </TouchableOpacity>
           </View>
-
-          {/* Guest Link */}
-          <TouchableOpacity
-            style={styles.guestBtn}
-            onPress={() => {
-              if (router.canGoBack()) {
-                router.back();
-              } else {
-                router.replace('/(tabs)');
-              }
-            }}
-            activeOpacity={0.7}>
-            <Text style={styles.guestBtnText}>Lanjutkan sebagai Tamu</Text>
-          </TouchableOpacity>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -268,18 +241,19 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.md,
     paddingVertical: Spacing.sm,
   },
-  backBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: Colors.surface,
+  guardBadge: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: Colors.text,
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 3,
-    elevation: 2,
+    gap: 6,
+    backgroundColor: Colors.primaryLight,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: BorderRadius.full,
+  },
+  guardBadgeText: {
+    fontSize: Typography.sizes.xs,
+    fontWeight: Typography.weights.semiBold,
+    color: Colors.primary,
   },
   providerBadge: {
     flexDirection: 'row',

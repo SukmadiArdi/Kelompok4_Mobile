@@ -413,7 +413,7 @@ export default function ProfileScreen() {
                   • Supabase Anon Key: <Text style={styles.codeText}>EXPO_PUBLIC_SUPABASE_ANON_KEY</Text>
                 </Text>
                 <Text style={styles.configRow}>
-                  • Penyimpanan Sesi: <Text style={styles.codeText}>AsyncStorage (Session Auto Refresh)</Text>
+                  • Penyimpanan Sesi: <Text style={styles.codeText}>Expo SecureStore (Session Auto Refresh)</Text>
                 </Text>
               </View>
 

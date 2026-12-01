@@ -1,10 +1,39 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import * as SecureStore from 'expo-secure-store';
+import type { User as SupabaseUser } from '@supabase/supabase-js';
 import { User, AuthResponse } from '../types';
 import { firebaseConfig, isFirebaseConfigured } from './firebaseConfig';
 import { API_BASE_URL } from './apiConfig';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
-export { tokenStorage } from '../utils/tokenStorage';
+import { tokenStorage } from '../utils/tokenStorage';
+export { tokenStorage };
+
+const DEFAULT_SUPABASE_AVATAR =
+  'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=200&auto=format&fit=crop&q=80';
+
+/**
+ * Memetakan objek user dari Supabase Auth ke tipe User aplikasi LokalTrip.
+ */
+export function mapSupabaseUser(sbUser: SupabaseUser, existingUser?: User | null): User {
+  const email = sbUser.email || existingUser?.email || '';
+  const metadata = sbUser.user_metadata || {};
+  const fallbackName = email ? email.split('@')[0] : 'Penjelajah';
+
+  return {
+    id: sbUser.id,
+    name: metadata.name || metadata.full_name || existingUser?.name || fallbackName,
+    email,
+    phone: metadata.phone ?? existingUser?.phone ?? '',
+    avatar: metadata.avatar_url || existingUser?.avatar || DEFAULT_SUPABASE_AVATAR,
+    bio: metadata.bio ?? existingUser?.bio ?? '',
+    badge: existingUser?.badge || 'Penjelajah Nusantara',
+    role: metadata.role || existingUser?.role || 'traveler',
+    createdAt:
+      sbUser.created_at?.split('T')[0] ||
+      existingUser?.createdAt ||
+      new Date().toISOString().split('T')[0],
+    provider: 'supabase',
+  };
+}
 
 /**
  * Helper untuk membuat mock JWT string (Task 01)
@@ -114,11 +143,22 @@ class AuthService {
   /**
    * Menyimpan sesi user saat ini ke AsyncStorage
    */
-  private async persistUserSession(user: User): Promise<void> {
+  async persistUserSession(user: User): Promise<void> {
     try {
       await AsyncStorage.setItem(CURRENT_USER_KEY, JSON.stringify(user));
     } catch (e) {
       console.error('Failed to persist user session:', e);
+    }
+  }
+
+  /**
+   * Menghapus sesi user aktif dari AsyncStorage
+   */
+  async clearCurrentUserSession(): Promise<void> {
+    try {
+      await AsyncStorage.removeItem(CURRENT_USER_KEY);
+    } catch (e) {
+      console.error('Failed to clear current user session:', e);
     }
   }
 
@@ -142,31 +182,13 @@ class AuthService {
         password: cleanPass,
       });
 
-      if (!error && data?.session?.access_token) {
+      if (!error && data?.session?.access_token && data?.user) {
         const accessToken = data.session.access_token;
-        console.log("Supabase JWT Token:", accessToken);
+        console.log('Supabase JWT Token:', accessToken);
 
-        // Simpan token ke key 'access_token' via SecureStore
-        await SecureStore.setItemAsync('access_token', accessToken);
+        await tokenStorage.saveToken(accessToken);
 
-        const supabaseUser: User = {
-          id: data.user?.id || `usr-${Date.now()}`,
-          name:
-            data.user?.user_metadata?.name ||
-            data.user?.user_metadata?.full_name ||
-            cleanEmail.split('@')[0],
-          email: data.user?.email || cleanEmail,
-          avatar:
-            data.user?.user_metadata?.avatar_url ||
-            'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=200&auto=format&fit=crop&q=80',
-          badge: 'Penjelajah Nusantara',
-          role: 'traveler',
-          createdAt:
-            data.user?.created_at?.split('T')[0] ||
-            new Date().toISOString().split('T')[0],
-          provider: 'local',
-        };
-
+        const supabaseUser = mapSupabaseUser(data.user);
         await this.persistUserSession(supabaseUser);
         return { success: true, user: supabaseUser, access_token: accessToken };
       } else if (error && isSupabaseConfigured()) {
@@ -197,8 +219,8 @@ class AuthService {
           const data = await resp.json();
           const accessToken = data.access_token || data.token || data.accessToken;
           if (accessToken) {
-            console.log("Supabase JWT Token:", accessToken);
-            await SecureStore.setItemAsync('access_token', accessToken);
+            console.log('Supabase JWT Token:', accessToken);
+            await tokenStorage.saveToken(accessToken);
             const user: User = data.user || {
               id: data.id || `usr-${Date.now()}`,
               name: data.name || cleanEmail.split('@')[0],
@@ -237,8 +259,8 @@ class AuthService {
         if (resp.ok && data.localId) {
           const accessToken = data.idToken;
           if (accessToken) {
-            console.log("Supabase JWT Token:", accessToken);
-            await SecureStore.setItemAsync('access_token', accessToken);
+            console.log('Supabase JWT Token:', accessToken);
+            await tokenStorage.saveToken(accessToken);
           }
           const firebaseUser: User = {
             id: data.localId,
@@ -272,8 +294,8 @@ class AuthService {
     if (matched) {
       const { passwordHash: _, ...safeUser } = matched;
       const accessToken = generateMockJwt(safeUser.id, safeUser.email);
-      console.log("Supabase JWT Token:", accessToken);
-      await SecureStore.setItemAsync('access_token', accessToken);
+      console.log('Supabase JWT Token:', accessToken);
+      await tokenStorage.saveToken(accessToken);
       await this.persistUserSession(safeUser);
       return { success: true, user: safeUser, access_token: accessToken };
     }
@@ -281,8 +303,8 @@ class AuthService {
     // Khusus demo akun Arya Wibowo
     if (cleanEmail === DEFAULT_DEMO_USER.email.toLowerCase() && cleanPass === 'password123') {
       const accessToken = generateMockJwt(DEFAULT_DEMO_USER.id, DEFAULT_DEMO_USER.email);
-      console.log("Supabase JWT Token:", accessToken);
-      await SecureStore.setItemAsync('access_token', accessToken);
+      console.log('Supabase JWT Token:', accessToken);
+      await tokenStorage.saveToken(accessToken);
       await this.persistUserSession(DEFAULT_DEMO_USER);
       return { success: true, user: DEFAULT_DEMO_USER, access_token: accessToken };
     }
@@ -323,26 +345,31 @@ class AuthService {
           email: cleanEmail,
           password: cleanPass,
           options: {
-            data: { name: cleanName, phone: phone || '' },
+            data: { name: cleanName, phone: phone?.trim() || '' },
           },
         });
-        if (!error && data?.session?.access_token) {
+
+        if (error) {
+          console.warn('Supabase signUp gagal:', error.message);
+          return { success: false, message: error.message };
+        }
+
+        if (data?.session?.access_token && data?.user) {
           const accessToken = data.session.access_token;
-          console.log("Supabase JWT Token:", accessToken);
-          await SecureStore.setItemAsync('access_token', accessToken);
-          const sbUser: User = {
-            id: data.user?.id || `usr-${Date.now()}`,
-            name: cleanName,
-            email: cleanEmail,
-            phone: phone || '',
-            avatar: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=200&auto=format&fit=crop&q=80',
-            badge: 'Penjelajah Pemula',
-            role: 'traveler',
-            createdAt: new Date().toISOString().split('T')[0],
-            provider: 'local',
-          };
+          console.log('Supabase JWT Token:', accessToken);
+          await tokenStorage.saveToken(accessToken);
+          const sbUser = mapSupabaseUser(data.user);
           await this.persistUserSession(sbUser);
           return { success: true, user: sbUser, access_token: accessToken };
+        }
+
+        if (data?.user && !data?.session) {
+          return {
+            success: true,
+            requiresEmailConfirmation: true,
+            message:
+              'Pendaftaran berhasil! Silakan periksa kotak masuk email Anda untuk konfirmasi sebelum masuk.',
+          };
         }
       }
     } catch (sbErr) {
@@ -367,8 +394,8 @@ class AuthService {
         if (resp.ok && data.localId) {
           const accessToken = data.idToken;
           if (accessToken) {
-            console.log("Supabase JWT Token:", accessToken);
-            await SecureStore.setItemAsync('access_token', accessToken);
+            console.log('Supabase JWT Token:', accessToken);
+            await tokenStorage.saveToken(accessToken);
           }
           const firebaseUser: User = {
             id: data.localId,
@@ -415,8 +442,8 @@ class AuthService {
 
     const { passwordHash: _, ...safeUser } = newUser;
     const accessToken = generateMockJwt(safeUser.id, safeUser.email);
-    console.log("Supabase JWT Token:", accessToken);
-    await SecureStore.setItemAsync('access_token', accessToken);
+    console.log('Supabase JWT Token:', accessToken);
+    await tokenStorage.saveToken(accessToken);
     await this.persistUserSession(safeUser);
     return { success: true, user: safeUser, access_token: accessToken };
   }
@@ -426,8 +453,8 @@ class AuthService {
    */
   async loginDemo(): Promise<User> {
     const accessToken = generateMockJwt(DEFAULT_DEMO_USER.id, DEFAULT_DEMO_USER.email);
-    console.log("Supabase JWT Token:", accessToken);
-    await SecureStore.setItemAsync('access_token', accessToken);
+    console.log('Supabase JWT Token:', accessToken);
+    await tokenStorage.saveToken(accessToken);
     await this.persistUserSession(DEFAULT_DEMO_USER);
     return DEFAULT_DEMO_USER;
   }
@@ -443,25 +470,25 @@ class AuthService {
       console.warn('Supabase signOut error:', e);
     }
     try {
-      await SecureStore.deleteItemAsync('access_token');
+      await tokenStorage.deleteToken();
     } catch (e) {
       console.warn('Failed to delete access_token:', e);
     }
-    try {
-      await AsyncStorage.removeItem(CURRENT_USER_KEY);
-    } catch (e) {
-      console.error('Failed to clear session:', e);
-    }
+    await this.clearCurrentUserSession();
   }
 
   /**
    * Perbarui Data Profil User
    */
-  async updateProfile(userId: string, updates: Partial<User>): Promise<AuthResponse> {
+  async updateProfile(
+    userId: string,
+    updates: Partial<User>,
+    fallbackUser?: User
+  ): Promise<AuthResponse> {
     try {
       let current = await this.getCurrentUser();
       if (!current || current.id !== userId) {
-        current = { ...DEFAULT_DEMO_USER, id: userId };
+        current = fallbackUser ? { ...fallbackUser, id: userId } : { ...DEFAULT_DEMO_USER, id: userId };
       }
 
       const updated: User = {

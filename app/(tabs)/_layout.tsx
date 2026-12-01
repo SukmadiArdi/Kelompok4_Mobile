@@ -113,6 +113,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="todos"
         options={{
+          href: null,
           title: 'Todos',
           tabBarIcon: renderTodoIcon,
         }}
@@ -135,6 +136,13 @@ export default function TabLayout() {
 
       <Tabs.Screen
         name="pagebaru"
+        options={{
+          href: null,
+        }}
+      />
+
+      <Tabs.Screen
+        name="HLM"
         options={{
           href: null,
         }}

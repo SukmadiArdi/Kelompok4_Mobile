@@ -36,6 +36,22 @@ export default function DocsPage() {
         title="Learn Catch-All Route"
         onPress={() => router.push('/docs/expo/router/catch-all' as any)}
       />
+
+      <View style={[pageStyles.card, { marginTop: 8 }]}>
+        <Text style={pageStyles.cardTitle}>Tugas Praktik Week 8/9</Text>
+        <Text>Aplikasi Todo List Asynchronous (GET, POST, PATCH, DELETE API).</Text>
+      </View>
+
+      <PageButton
+        title="Buka Todo List Async (Week 8/9)"
+        onPress={() => {
+          router.dismissAll();
+          setTimeout(() => {
+            router.navigate('/(tabs)/todos' as any);
+          }, 100);
+        }}
+      />
+
       {/* Navigasi router.back */}
       <PageButton
         title="Back"

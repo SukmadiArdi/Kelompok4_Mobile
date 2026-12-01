@@ -156,6 +156,7 @@ export interface AuthResponse {
   message?: string;
   access_token?: string;
   token?: string;
+  requiresEmailConfirmation?: boolean;
 }
 
 export * from './users';

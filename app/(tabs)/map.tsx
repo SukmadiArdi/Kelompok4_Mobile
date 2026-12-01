@@ -18,20 +18,73 @@ import { Header } from '@/src/components/common/Header';
 import { SearchBar } from '@/src/components/common/SearchBar';
 import { CategoryPills } from '@/src/components/common/CategoryPills';
 import { InteractiveMap } from '@/src/components/map/InteractiveMap';
+import { LokaltripMapView } from '@/components/LokaltripMapView';
 import { GemCard } from '@/src/components/map/GemCard';
+import { LocationInfoCard } from '@/components/LocationInfoCard';
+import { useLokaltripLocation } from '@/hooks/useLokaltripLocation';
 import { HiddenGem, GemCategory, GemDifficulty } from '@/src/types';
+
+export type GemSortOption = 'popular' | 'rating' | 'name';
+export type MapViewMode = 'map' | 'geofence' | 'list';
+
+const REGION_COORDINATES: Record<string, { lat: number; lng: number }> = {
+  Sumatera: { lat: 0.5, lng: 101.5 },
+  'Bali & Lombok': { lat: -8.5, lng: 115.5 },
+  'Nusa Tenggara': { lat: -9.6, lng: 120.0 },
+  Sulawesi: { lat: -3.2, lng: 120.0 },
+  Jawa: { lat: -7.5, lng: 110.5 },
+};
+
+function getDefaultRegionCoordinates(region: string): { lat: number; lng: number } {
+  return REGION_COORDINATES[region] ?? { lat: -7.5, lng: 110.5 };
+}
+
+function matchesGemQuery(gem: HiddenGem, query: string): boolean {
+  if (!query) return true;
+  const q = query.toLowerCase();
+  const searchFields = [gem.name, gem.location, gem.city, gem.province, gem.category];
+  return searchFields.some((field) => (field || '').toLowerCase().includes(q));
+}
+
+function filterGems(
+  gems: HiddenGem[],
+  category: string,
+  region: string,
+  difficulty: string,
+  search: string
+): HiddenGem[] {
+  const q = search.trim();
+  return gems.filter((gem) => {
+    if (category !== 'Semua' && gem.category !== category) return false;
+    if (region !== 'Semua' && gem.region !== region) return false;
+    if (difficulty !== 'Semua' && gem.difficulty !== difficulty) return false;
+    return matchesGemQuery(gem, q);
+  });
+}
+
+function sortGems(gems: HiddenGem[], sortBy: GemSortOption): HiddenGem[] {
+  const list = [...gems];
+  if (sortBy === 'rating') {
+    return list.sort((a, b) => b.rating - a.rating);
+  }
+  if (sortBy === 'name') {
+    return list.sort((a, b) => a.name.localeCompare(b.name));
+  }
+  return list.sort((a, b) => (b.reviewsCount + b.likesCount) - (a.reviewsCount + a.likesCount));
+}
 
 export default function MapScreen() {
   const { gems, addHiddenGem, isLoading, isOnline, refreshApiData } = useApp();
-  const scrollRef = useRef<React.ElementRef<typeof ScrollView> | null>(null);
+  const { location: gpsCoords } = useLokaltripLocation();
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
 
-  const [viewMode, setViewMode] = useState<'map' | 'list'>('map');
+  const [viewMode, setViewMode] = useState<MapViewMode>('map');
   const [scrollEnabled, setScrollEnabled] = useState(true);
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('Semua');
   const [selectedRegion, setSelectedRegion] = useState<string>('Semua');
   const [selectedDifficulty, setSelectedDifficulty] = useState<string>('Semua');
-  const [sortBy, setSortBy] = useState<'popular' | 'rating' | 'name'>('popular');
+  const [sortBy, setSortBy] = useState<GemSortOption>('popular');
   const [selectedGemId, setSelectedGemId] = useState<string | null>(gems[0]?.id || null);
 
   // Filter Modal state
@@ -39,7 +92,7 @@ export default function MapScreen() {
   const [tempCategory, setTempCategory] = useState('Semua');
   const [tempRegion, setTempRegion] = useState('Semua');
   const [tempDifficulty, setTempDifficulty] = useState('Semua');
-  const [tempSort, setTempSort] = useState<'popular' | 'rating' | 'name'>('popular');
+  const [tempSort, setTempSort] = useState<GemSortOption>('popular');
 
   // Form states for contribution
   const [showContributeModal, setShowContributeModal] = useState(false);
@@ -78,69 +131,30 @@ export default function MapScreen() {
     { label: 'Menantang', value: 'Menantang', hint: 'Jalur curam / stamina prima', color: Colors.primary },
   ];
 
-  const sortOptions: { label: string; value: 'popular' | 'rating' | 'name'; icon: string }[] = [
+  const sortOptions: { label: string; value: GemSortOption; icon: string }[] = [
     { label: 'Paling Populer', value: 'popular', icon: 'flame' },
     { label: 'Rating Tertinggi', value: 'rating', icon: 'star' },
     { label: 'Nama (A - Z)', value: 'name', icon: 'text' },
   ];
 
   const filteredGems = useMemo(() => {
-    let list = gems.filter((gem) => {
-      const matchesCategory =
-        selectedCategory === 'Semua' || gem.category === selectedCategory;
-      const matchesRegion =
-        selectedRegion === 'Semua' || gem.region === selectedRegion;
-      const matchesDifficulty =
-        selectedDifficulty === 'Semua' || gem.difficulty === selectedDifficulty;
-      const q = search.trim().toLowerCase();
-      const matchesSearch =
-        !q ||
-        gem.name.toLowerCase().includes(q) ||
-        gem.location.toLowerCase().includes(q) ||
-        gem.city.toLowerCase().includes(q) ||
-        gem.province.toLowerCase().includes(q) ||
-        gem.category.toLowerCase().includes(q);
-
-      return matchesCategory && matchesRegion && matchesDifficulty && matchesSearch;
-    });
-
-    if (sortBy === 'rating') {
-      list.sort((a, b) => b.rating - a.rating);
-    } else if (sortBy === 'popular') {
-      list.sort((a, b) => (b.reviewsCount + b.likesCount) - (a.reviewsCount + a.likesCount));
-    } else if (sortBy === 'name') {
-      list.sort((a, b) => a.name.localeCompare(b.name));
-    }
-
-    return list;
+    const list = filterGems(gems, selectedCategory, selectedRegion, selectedDifficulty, search);
+    return sortGems(list, sortBy);
   }, [gems, selectedCategory, selectedRegion, selectedDifficulty, search, sortBy]);
 
   // Hitung jumlah spot yang cocok untuk live preview di dalam modal
   const tempFilteredCount = useMemo(() => {
-    return gems.filter((gem) => {
-      const matchesCategory =
-        tempCategory === 'Semua' || gem.category === tempCategory;
-      const matchesRegion =
-        tempRegion === 'Semua' || gem.region === tempRegion;
-      const matchesDifficulty =
-        tempDifficulty === 'Semua' || gem.difficulty === tempDifficulty;
-      const q = search.trim().toLowerCase();
-      const matchesSearch =
-        !q ||
-        gem.name.toLowerCase().includes(q) ||
-        gem.location.toLowerCase().includes(q) ||
-        gem.city.toLowerCase().includes(q) ||
-        gem.province.toLowerCase().includes(q) ||
-        gem.category.toLowerCase().includes(q);
-      return matchesCategory && matchesRegion && matchesDifficulty && matchesSearch;
-    }).length;
+    return filterGems(gems, tempCategory, tempRegion, tempDifficulty, search).length;
   }, [gems, tempCategory, tempRegion, tempDifficulty, search]);
 
-  const activeFiltersCount =
-    (selectedRegion !== 'Semua' ? 1 : 0) +
-    (selectedDifficulty !== 'Semua' ? 1 : 0) +
-    (sortBy !== 'popular' ? 1 : 0) +
-    (selectedCategory !== 'Semua' ? 1 : 0);
+  const activeFiltersCount = useMemo(() => {
+    return [
+      selectedRegion !== 'Semua',
+      selectedDifficulty !== 'Semua',
+      sortBy !== 'popular',
+      selectedCategory !== 'Semua',
+    ].filter(Boolean).length;
+  }, [selectedRegion, selectedDifficulty, sortBy, selectedCategory]);
 
   const handleOpenFilterModal = () => {
     setTempCategory(selectedCategory);
@@ -192,21 +206,7 @@ export default function MapScreen() {
     }
 
     // Default GPS Coordinates berdasarkan region
-    let defaultLat = -7.5;
-    let defaultLng = 110.5;
-    if (newSpotRegion === 'Sumatera') {
-      defaultLat = 0.5;
-      defaultLng = 101.5;
-    } else if (newSpotRegion === 'Bali & Lombok') {
-      defaultLat = -8.5;
-      defaultLng = 115.5;
-    } else if (newSpotRegion === 'Nusa Tenggara') {
-      defaultLat = -9.6;
-      defaultLng = 120.0;
-    } else if (newSpotRegion === 'Sulawesi') {
-      defaultLat = -3.2;
-      defaultLng = 120.0;
-    }
+    const defaultCoords = getDefaultRegionCoordinates(newSpotRegion);
 
     const createdGem = addHiddenGem({
       name: newSpotName.trim(),
@@ -226,8 +226,8 @@ export default function MapScreen() {
         'Jaga keasrian flora dan fauna sekitar.',
       ],
       mapCoords: {
-        lat: defaultLat,
-        lng: defaultLng,
+        lat: defaultCoords.lat,
+        lng: defaultCoords.lng,
         xPercent: 50,
         yPercent: 50,
       },
@@ -261,6 +261,16 @@ export default function MapScreen() {
     }, 1200);
   };
 
+  const getSectionTitle = () => {
+    if (viewMode === 'geofence') {
+      return 'Area Geofence Wisata (Radius 500m)';
+    }
+    if (viewMode === 'map') {
+      return 'Daftar Destinasi Terpilih';
+    }
+    return 'Semua Hidden Gems';
+  };
+
   return (
     <SafeAreaView style={styles.safeArea}>
       <Header />
@@ -280,61 +290,90 @@ export default function MapScreen() {
         contentContainerStyle={styles.scrollContent}>
         {/* Title & Badge */}
         <View style={styles.titleSection}>
-          <View style={styles.badge}>
-            <Ionicons name="sparkles" size={12} color={Colors.secondary} />
-            <Text style={styles.badgeText}>Fitur 2: Eksplorasi Komunitas</Text>
-          </View>
-          <View style={styles.titleRow}>
-            <Text style={styles.pageTitle}>Hidden Gems Map</Text>
-
-            {/* View Mode Switcher */}
-            <View style={styles.toggleContainer}>
-              <Pressable
-                onPress={() => setViewMode('map')}
-                style={[
-                  styles.toggleBtn,
-                  viewMode === 'map' && styles.toggleBtnActive,
-                ]}>
-                <Ionicons
-                  name="map"
-                  size={14}
-                  color={viewMode === 'map' ? '#FFF' : Colors.textSecondary}
-                />
-                <Text
-                  style={[
-                    styles.toggleText,
-                    viewMode === 'map' && styles.toggleTextActive,
-                  ]}>
-                  Peta
-                </Text>
-              </Pressable>
-
-              <Pressable
-                onPress={() => setViewMode('list')}
-                style={[
-                  styles.toggleBtn,
-                  viewMode === 'list' && styles.toggleBtnActive,
-                ]}>
-                <Ionicons
-                  name="grid"
-                  size={14}
-                  color={viewMode === 'list' ? '#FFF' : Colors.textSecondary}
-                />
-                <Text
-                  style={[
-                    styles.toggleText,
-                    viewMode === 'list' && styles.toggleTextActive,
-                  ]}>
-                  Daftar
-                </Text>
-              </Pressable>
+          <View style={styles.headerTopRow}>
+            <View style={styles.badge}>
+              <Ionicons name="sparkles" size={12} color={Colors.secondary} />
+              <Text style={styles.badgeText}>Eksplorasi Komunitas</Text>
+            </View>
+            <View style={styles.spotCountPill}>
+              <Ionicons name="compass-outline" size={13} color={Colors.primary} />
+              <Text style={styles.spotCountPillText}>
+                {gems.length} Spot Terdaftar
+              </Text>
             </View>
           </View>
 
+          <Text style={styles.pageTitle}>Hidden Gems Map</Text>
           <Text style={styles.pageSubtitle}>
             Temukan lokasi rahasia nusantara dengan review, koordinat GPS akurat, dan rute navigasi Google Maps.
           </Text>
+
+          {/* Dedicated Full-Width Responsive Segmented Control */}
+          <View style={styles.segmentedControl}>
+            <Pressable
+              onPress={() => setViewMode('map')}
+              style={[
+                styles.segmentBtn,
+                viewMode === 'map' && styles.segmentBtnActive,
+              ]}>
+              <Ionicons
+                name="map"
+                size={14}
+                color={viewMode === 'map' ? Colors.primary : Colors.textSecondary}
+              />
+              <Text
+                style={[
+                  styles.segmentText,
+                  viewMode === 'map' && styles.segmentTextActive,
+                ]}>
+                Peta
+              </Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => setViewMode('geofence')}
+              style={[
+                styles.segmentBtn,
+                viewMode === 'geofence' && styles.segmentBtnActive,
+              ]}>
+              <Ionicons
+                name="navigate"
+                size={14}
+                color={viewMode === 'geofence' ? Colors.primary : Colors.textSecondary}
+              />
+              <Text
+                style={[
+                  styles.segmentText,
+                  viewMode === 'geofence' && styles.segmentTextActive,
+                ]}>
+                Geofence
+              </Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => setViewMode('list')}
+              style={[
+                styles.segmentBtn,
+                viewMode === 'list' && styles.segmentBtnActive,
+              ]}>
+              <Ionicons
+                name="grid"
+                size={14}
+                color={viewMode === 'list' ? Colors.primary : Colors.textSecondary}
+              />
+              <Text
+                style={[
+                  styles.segmentText,
+                  viewMode === 'list' && styles.segmentTextActive,
+                ]}>
+                Daftar
+              </Text>
+            </Pressable>
+          </View>
         </View>
+
+        {/* GPS Geocoding Info Card (Branch: feat/gps-geocoding) */}
+        <LocationInfoCard />
 
         {/* Search Bar with Filter Button and Active Badge */}
         <SearchBar
@@ -424,14 +463,28 @@ export default function MapScreen() {
           />
         )}
 
+        {/* Geofence Map View Mode (Task 02 & Task 03B) */}
+        {viewMode === 'geofence' && (
+          <View style={styles.geofenceContainer}>
+            <LokaltripMapView
+              userLatitude={gpsCoords?.latitude ?? null}
+              userLongitude={gpsCoords?.longitude ?? null}
+              onEnterGeofence={(zone) => {
+                console.log('[Geofence] Pengguna MASUK ke area wisata:', zone.name);
+              }}
+              onExitGeofence={(zone) => {
+                console.log('[Geofence] Pengguna KELUAR dari area wisata:', zone.name);
+              }}
+            />
+          </View>
+        )}
+
         {/* List View Mode or Bottom Cards */}
         <View style={styles.listSection}>
           <View style={styles.sectionHeader}>
-            <View>
-              <Text style={styles.sectionTitle}>
-                {viewMode === 'map'
-                  ? 'Daftar Destinasi Terpilih'
-                  : 'Semua Hidden Gems'}
+            <View style={styles.sectionTitleWrapper}>
+              <Text style={styles.sectionTitle} numberOfLines={1}>
+                {getSectionTitle()}
               </Text>
               <Text style={styles.sectionCount}>
                 Menampilkan {filteredGems.length} dari {gems.length} destinasi
@@ -894,6 +947,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     marginBottom: 16,
   },
+  headerTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
   badge: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -902,18 +961,27 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 8,
-    alignSelf: 'flex-start',
-    marginBottom: 8,
   },
   badgeText: {
     color: Colors.secondary,
     fontSize: 11,
     fontWeight: '700',
   },
-  titleRow: {
+  spotCountPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: 4,
+    backgroundColor: '#EFF6FF',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#DBEAFE',
+  },
+  spotCountPillText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#1D4ED8',
   },
   pageTitle: {
     fontSize: 22,
@@ -921,38 +989,46 @@ const styles = StyleSheet.create({
     color: Colors.text,
     letterSpacing: -0.5,
   },
-  toggleContainer: {
-    flexDirection: 'row',
-    backgroundColor: Colors.surface,
-    borderRadius: 12,
-    padding: 3,
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
-  toggleBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 9,
-  },
-  toggleBtnActive: {
-    backgroundColor: Colors.primary,
-  },
-  toggleText: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: Colors.textSecondary,
-  },
-  toggleTextActive: {
-    color: '#FFF',
-  },
   pageSubtitle: {
     fontSize: 13,
     color: Colors.textSecondary,
-    marginTop: 6,
+    marginTop: 4,
     lineHeight: 18,
+  },
+  segmentedControl: {
+    flexDirection: 'row',
+    backgroundColor: '#F1F5F9',
+    borderRadius: 12,
+    padding: 3,
+    marginTop: 12,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  segmentBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    paddingVertical: 8,
+    borderRadius: 9,
+  },
+  segmentBtnActive: {
+    backgroundColor: '#FFFFFF',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.08,
+    shadowRadius: 3,
+    elevation: 2,
+  },
+  segmentText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: Colors.textSecondary,
+  },
+  segmentTextActive: {
+    color: Colors.primary,
+    fontWeight: '700',
   },
   listSection: {
     marginTop: 8,
@@ -963,6 +1039,10 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 20,
     marginBottom: 14,
+  },
+  sectionTitleWrapper: {
+    flex: 1,
+    marginRight: 10,
   },
   sectionTitle: {
     fontSize: 17,
@@ -993,6 +1073,7 @@ const styles = StyleSheet.create({
   contributeCard: {
     marginHorizontal: 20,
     marginTop: 14,
+    marginBottom: 24,
     backgroundColor: Colors.secondary,
     borderRadius: 18,
     padding: 18,
@@ -1447,5 +1528,15 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '800',
     color: '#FFF',
+  },
+  geofenceContainer: {
+    marginHorizontal: 20,
+    marginBottom: 20,
+    borderRadius: 18,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.08,
+    shadowRadius: 6,
+    elevation: 3,
   },
 });
