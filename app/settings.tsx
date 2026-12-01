@@ -4,226 +4,253 @@ import {
   Text,
   StyleSheet,
   ScrollView,
-  Image,
+  TextInput,
   TouchableOpacity,
   Switch,
   Alert,
-  Platform,
-  Modal,
-  TextInput,
   ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons, Feather, MaterialCommunityIcons } from '@expo/vector-icons';
-import { router } from 'expo-router';
-import { Colors } from '@/src/constants/Theme';
-import { Header } from '@/src/components/common/Header';
-import { useAuth } from '@/src/context/AuthContext';
+import { Ionicons, Feather } from '@expo/vector-icons';
+import { useColorScheme } from '@/components/useColorScheme';
+import { getThemeColors, isDarkTheme } from '@/src/constants/Theme';
 import { useApp } from '@/src/context/AppContext';
+import { useAuth } from '@/src/context/AuthContext';
+import { Header } from '@/src/components/common/Header';
 
 export default function SettingsScreen() {
-  const { user, isAuthenticated, isLoading: isAuthLoading, updateProfile, logout } = useAuth();
-  const { userPreferences, updateUserPreferences } = useApp();
+  const systemScheme = useColorScheme();
+  const { user, updateProfile } = useAuth();
+  const {
+    userPreferences,
+    updateUserPreferences,
+    appState,
+    lifecycleLogs,
+    isStorageLoaded,
+  } = useApp();
 
-  const [isNameModalOpen, setIsNameModalOpen] = useState(false);
-  const [draftName, setDraftName] = useState('');
+  const themeColors = getThemeColors(userPreferences.theme, systemScheme);
+  const darkMode = isDarkTheme(userPreferences.theme, systemScheme);
+
+  const [draftName, setDraftName] = useState<string | null>(null);
+  const [draftBio, setDraftBio] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
-  const handleOpenQuickRename = () => {
-    if (!user) return;
-    setDraftName(user.name);
-    setIsNameModalOpen(true);
-  };
+  const nameInput = draftName ?? (user?.name || '');
+  const bioInput = draftBio ?? (user?.bio || '');
 
-  const handleSaveQuickRename = async () => {
-    const trimmed = draftName.trim();
-    if (!trimmed) {
-      Alert.alert('Peringatan', 'Nama tidak boleh kosong.');
+  const handleSaveProfile = async () => {
+    if (!nameInput.trim()) {
+      Alert.alert('Validasi', 'Nama tampilan tidak boleh kosong.');
       return;
     }
     setIsSaving(true);
     try {
-      const res = await updateProfile({ name: trimmed });
+      const res = await updateProfile({
+        name: nameInput.trim(),
+        bio: bioInput.trim(),
+      });
       if (res.success) {
-        setIsNameModalOpen(false);
-        Alert.alert('Berhasil', 'Nama pengguna diperbarui di Global State (Home, Profile, & Settings).');
+        setDraftName(null);
+        setDraftBio(null);
+        Alert.alert(
+          'Profil Disimpan',
+          'Perubahan profil tersinkron di Home, Profile, dan Settings serta tersimpan persisten.'
+        );
       } else {
-        Alert.alert('Gagal', res.message || 'Gagal memperbarui nama.');
+        Alert.alert('Gagal', res.message || 'Gagal memperbarui profil.');
       }
-    } catch {
-      Alert.alert('Gagal', 'Terjadi kesalahan saat memperbarui nama.');
     } finally {
       setIsSaving(false);
     }
   };
 
-  const handleLogout = () => {
-    if (Platform.OS === 'web') {
-      const confirmed =
-        typeof window !== 'undefined' && window.confirm
-          ? window.confirm('Apakah Anda yakin ingin keluar dari akun Anda?')
-          : true;
-      if (confirmed) {
-        void logout();
-      }
-      return;
-    }
+  const themeOptions: { key: 'light' | 'dark' | 'system'; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
+    { key: 'light', label: 'Terang', icon: 'sunny-outline' },
+    { key: 'dark', label: 'Gelap', icon: 'moon-outline' },
+    { key: 'system', label: 'Sistem', icon: 'phone-portrait-outline' },
+  ];
 
-    Alert.alert('Konfirmasi Keluar', 'Apakah Anda yakin ingin keluar dari akun Anda?', [
-      { text: 'Batal', style: 'cancel' },
-      {
-        text: 'Ya, Keluar',
-        style: 'destructive',
-        onPress: async () => {
-          await logout();
-        },
-      },
-    ]);
-  };
+  const langOptions: { key: 'id' | 'en'; label: string }[] = [
+    { key: 'id', label: 'Bahasa Indonesia' },
+    { key: 'en', label: 'English' },
+  ];
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: themeColors.background }]}>
       <Header
-        title="Pengaturan"
-        subtitle="Profil & preferensi global"
+        title="Pengaturan & Preferensi"
+        subtitle={darkMode ? 'Tema Gelap Aktif' : 'Tema Terang Aktif'}
         showBack={true}
         showCart={false}
         showNotification={false}
-        showProfile={false}
       />
 
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}>
-        {/* Bagian 1: Data Pengguna dari Global State (AuthContext) */}
-        <Text style={styles.sectionLabel}>AKUN & DATA PENGGUNA (GLOBAL STATE)</Text>
-        <View style={styles.card}>
-          {isAuthenticated && user ? (
-            <>
-              <View style={styles.userRow}>
-                <Image
-                  source={{
-                    uri:
-                      user.avatar ||
-                      'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=200&auto=format&fit=crop&q=80',
-                  }}
-                  style={styles.avatar}
-                />
-                <View style={styles.userInfo}>
-                  <View style={styles.nameRow}>
-                    <Text style={styles.userName} numberOfLines={1}>
-                      {user.name}
-                    </Text>
-                    <MaterialCommunityIcons
-                      name="shield-check"
-                      size={16}
-                      color={Colors.primary}
-                    />
-                  </View>
-                  <Text style={styles.userEmail} numberOfLines={1}>
-                    {user.email}
-                  </Text>
-                  <View style={styles.badgePill}>
-                    <Ionicons name="compass" size={11} color={Colors.secondary} />
-                    <Text style={styles.badgeText} numberOfLines={1}>
-                      {user.badge || 'Penjelajah Budaya Nusantara'}
-                    </Text>
-                  </View>
-                </View>
-              </View>
+        {/* 1. Sinkronisasi Profil Global (Task 01 & 02) */}
+        <View
+          style={[
+            styles.card,
+            { backgroundColor: themeColors.surface, borderColor: themeColors.border },
+          ]}>
+          <View style={styles.sectionHeader}>
+            <Ionicons name="person-circle-outline" size={20} color={themeColors.primary} />
+            <Text style={[styles.sectionTitle, { color: themeColors.text }]}>
+              Profil Global (AuthContext)
+            </Text>
+          </View>
+          <Text style={[styles.sectionDesc, { color: themeColors.textSecondary }]}>
+            Perubahan nama di sini langsung tersinkron ke halaman Home & Profil dan bertahan setelah aplikasi di-restart.
+          </Text>
 
-              <View style={styles.infoDivider} />
+          <Text style={[styles.inputLabel, { color: themeColors.textSecondary }]}>
+            Nama Lengkap
+          </Text>
+          <TextInput
+            style={[
+              styles.input,
+              {
+                backgroundColor: themeColors.surfaceSubtle,
+                borderColor: themeColors.border,
+                color: themeColors.text,
+              },
+            ]}
+            value={nameInput}
+            onChangeText={setDraftName}
+            placeholder="Masukkan nama tampilan"
+            placeholderTextColor={themeColors.textMuted}
+          />
 
-              <View style={styles.metaList}>
-                <View style={styles.metaItem}>
-                  <Text style={styles.metaKey}>Telepon</Text>
-                  <Text style={styles.metaVal} numberOfLines={1}>
-                    {user.phone || '-'}
-                  </Text>
-                </View>
-                <View style={styles.metaItem}>
-                  <Text style={styles.metaKey}>Bio</Text>
-                  <Text style={styles.metaVal} numberOfLines={2}>
-                    {user.bio || '-'}
-                  </Text>
-                </View>
-                <View style={styles.metaItem}>
-                  <Text style={styles.metaKey}>Provider Sesi</Text>
-                  <Text style={styles.metaVal}>{user.provider.toUpperCase()}</Text>
-                </View>
-              </View>
+          <Text style={[styles.inputLabel, { color: themeColors.textSecondary }]}>
+            Bio Singkat
+          </Text>
+          <TextInput
+            style={[
+              styles.input,
+              styles.textArea,
+              {
+                backgroundColor: themeColors.surfaceSubtle,
+                borderColor: themeColors.border,
+                color: themeColors.text,
+              },
+            ]}
+            value={bioInput}
+            onChangeText={setDraftBio}
+            placeholder="Ceritakan minat wisata budaya Anda..."
+            placeholderTextColor={themeColors.textMuted}
+            multiline
+          />
 
-              <View style={styles.quickNavRow}>
-                <TouchableOpacity
-                  style={styles.quickBtnPrimary}
-                  onPress={handleOpenQuickRename}
-                  activeOpacity={0.8}>
-                  <Feather name="edit-2" size={14} color="#FFF" />
-                  <Text style={styles.quickBtnPrimaryText}>Ubah Nama</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={styles.quickBtnSecondary}
-                  onPress={() => router.push('/(tabs)/profile')}
-                  activeOpacity={0.8}>
-                  <Ionicons name="person-outline" size={14} color={Colors.text} />
-                  <Text style={styles.quickBtnSecondaryText}>Ke Profil</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={styles.quickBtnSecondary}
-                  onPress={() => router.push('/(tabs)')}
-                  activeOpacity={0.8}>
-                  <Ionicons name="home-outline" size={14} color={Colors.text} />
-                  <Text style={styles.quickBtnSecondaryText}>Ke Home</Text>
-                </TouchableOpacity>
-              </View>
-            </>
-          ) : (
-            <View style={styles.guestBox}>
-              <Ionicons name="person-circle-outline" size={40} color={Colors.textMuted} />
-              <Text style={styles.guestTitle}>Belum Masuk Akun</Text>
-              <Text style={styles.guestSub}>
-                Masuk untuk menyinkronkan data pengguna ke halaman Home, Profile, dan Settings.
-              </Text>
-              <TouchableOpacity
-                style={styles.loginBtn}
-                onPress={() => router.push('/auth/login' as any)}
-                activeOpacity={0.85}>
-                <Feather name="log-in" size={15} color="#FFF" />
-                <Text style={styles.loginBtnText}>Masuk Akun</Text>
-              </TouchableOpacity>
-            </View>
-          )}
+          <TouchableOpacity
+            style={[styles.saveBtn, { backgroundColor: themeColors.primary }]}
+            onPress={handleSaveProfile}
+            disabled={isSaving}
+            activeOpacity={0.85}>
+            {isSaving ? (
+              <ActivityIndicator size="small" color="#FFF" />
+            ) : (
+              <>
+                <Feather name="check" size={16} color="#FFF" />
+                <Text style={styles.saveBtnText}>Simpan Profil</Text>
+              </>
+            )}
+          </TouchableOpacity>
         </View>
 
-        {/* Bagian 2: Preferensi Aplikasi (AppContext) */}
-        <Text style={styles.sectionLabel}>PREFERENSI APLIKASI</Text>
-        <View style={styles.card}>
-          <View style={styles.settingRow}>
-            <View style={styles.settingTextCol}>
-              <Text style={styles.settingTitle}>Mode Tampilan Gelap</Text>
-              <Text style={styles.settingSub}>
-                Tema aktif: {userPreferences.theme === 'dark' ? 'Gelap' : 'Terang'}
-              </Text>
-            </View>
-            <Switch
-              value={userPreferences.theme === 'dark'}
-              onValueChange={(val) =>
-                void updateUserPreferences({ theme: val ? 'dark' : 'light' })
-              }
-              trackColor={{ false: Colors.border, true: Colors.primaryLight }}
-              thumbColor={userPreferences.theme === 'dark' ? Colors.primary : '#fff'}
-            />
+        {/* 2. Preferensi Tampilan & Bahasa (Task 02 - AsyncStorage Persistence) */}
+        <View
+          style={[
+            styles.card,
+            { backgroundColor: themeColors.surface, borderColor: themeColors.border },
+          ]}>
+          <View style={styles.sectionHeader}>
+            <Ionicons name="color-palette-outline" size={20} color={themeColors.primary} />
+            <Text style={[styles.sectionTitle, { color: themeColors.text }]}>
+              Tema & Bahasa (AsyncStorage)
+            </Text>
+          </View>
+          <Text style={[styles.sectionDesc, { color: themeColors.textSecondary }]}>
+            Status Hydration: {isStorageLoaded ? 'Terpulihkan dari AsyncStorage' : 'Memuat...'}
+          </Text>
+
+          <Text style={[styles.inputLabel, { color: themeColors.textSecondary }]}>
+            Tema Aplikasi
+          </Text>
+          <View style={styles.pillRow}>
+            {themeOptions.map((opt) => {
+              const active = userPreferences.theme === opt.key;
+              return (
+                <TouchableOpacity
+                  key={opt.key}
+                  style={[
+                    styles.optionPill,
+                    {
+                      backgroundColor: active
+                        ? themeColors.primaryLight
+                        : themeColors.surfaceSubtle,
+                      borderColor: active ? themeColors.primary : themeColors.border,
+                    },
+                  ]}
+                  onPress={() => void updateUserPreferences({ theme: opt.key })}
+                  activeOpacity={0.8}>
+                  <Ionicons
+                    name={opt.icon}
+                    size={15}
+                    color={active ? themeColors.primary : themeColors.textSecondary}
+                  />
+                  <Text
+                    style={[
+                      styles.optionPillText,
+                      { color: active ? themeColors.primary : themeColors.text },
+                    ]}>
+                    {opt.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
           </View>
 
-          <View style={styles.rowDivider} />
+          <Text style={[styles.inputLabel, { color: themeColors.textSecondary, marginTop: 14 }]}>
+            Bahasa
+          </Text>
+          <View style={styles.pillRow}>
+            {langOptions.map((opt) => {
+              const active = userPreferences.language === opt.key;
+              return (
+                <TouchableOpacity
+                  key={opt.key}
+                  style={[
+                    styles.optionPill,
+                    {
+                      backgroundColor: active
+                        ? themeColors.primaryLight
+                        : themeColors.surfaceSubtle,
+                      borderColor: active ? themeColors.primary : themeColors.border,
+                    },
+                  ]}
+                  onPress={() => void updateUserPreferences({ language: opt.key })}
+                  activeOpacity={0.8}>
+                  <Text
+                    style={[
+                      styles.optionPillText,
+                      { color: active ? themeColors.primary : themeColors.text },
+                    ]}>
+                    {opt.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
 
-          <View style={styles.settingRow}>
-            <View style={styles.settingTextCol}>
-              <Text style={styles.settingTitle}>Notifikasi Perjalanan & Promo</Text>
-              <Text style={styles.settingSub}>
-                {userPreferences.notificationsEnabled ? 'Aktif' : 'Nonaktif'}
+          <View style={[styles.switchRow, { borderTopColor: themeColors.border }]}>
+            <View style={styles.switchTextCol}>
+              <Text style={[styles.switchTitle, { color: themeColors.text }]}>
+                Notifikasi Promo & Trip
+              </Text>
+              <Text style={[styles.switchSub, { color: themeColors.textSecondary }]}>
+                Simpan preferensi notifikasi lokal
               </Text>
             </View>
             <Switch
@@ -231,108 +258,76 @@ export default function SettingsScreen() {
               onValueChange={(val) =>
                 void updateUserPreferences({ notificationsEnabled: val })
               }
-              trackColor={{ false: Colors.border, true: Colors.primaryLight }}
-              thumbColor={userPreferences.notificationsEnabled ? Colors.primary : '#fff'}
+              trackColor={{ false: themeColors.border, true: themeColors.primaryLight }}
+              thumbColor={
+                userPreferences.notificationsEnabled ? themeColors.primary : '#FFF'
+              }
             />
           </View>
 
-          <View style={styles.rowDivider} />
-
-          <View style={styles.settingRow}>
-            <View style={styles.settingTextCol}>
-              <Text style={styles.settingTitle}>Mode Hemat Data / Offline</Text>
-              <Text style={styles.settingSub}>
-                {userPreferences.offlineMode ? 'Aktif' : 'Nonaktif'}
+          <View style={[styles.switchRow, { borderTopColor: themeColors.border }]}>
+            <View style={styles.switchTextCol}>
+              <Text style={[styles.switchTitle, { color: themeColors.text }]}>
+                Mode Hemat Data / Offline Cache
+              </Text>
+              <Text style={[styles.switchSub, { color: themeColors.textSecondary }]}>
+                Simpan preferensi mode offline
               </Text>
             </View>
             <Switch
               value={userPreferences.offlineMode}
               onValueChange={(val) => void updateUserPreferences({ offlineMode: val })}
-              trackColor={{ false: Colors.border, true: Colors.primaryLight }}
-              thumbColor={userPreferences.offlineMode ? Colors.primary : '#fff'}
+              trackColor={{ false: themeColors.border, true: themeColors.primaryLight }}
+              thumbColor={userPreferences.offlineMode ? themeColors.primary : '#FFF'}
             />
           </View>
+        </View>
 
-          <View style={styles.rowDivider} />
-
-          <TouchableOpacity
-            style={styles.settingRow}
-            onPress={() =>
-              void updateUserPreferences({
-                language: userPreferences.language === 'id' ? 'en' : 'id',
-              })
-            }
-            activeOpacity={0.75}>
-            <View style={styles.settingTextCol}>
-              <Text style={styles.settingTitle}>Bahasa Aplikasi</Text>
-              <Text style={styles.settingSub}>Ketuk untuk mengganti bahasa</Text>
-            </View>
-            <View style={styles.langPill}>
-              <Text style={styles.langPillText}>
-                {userPreferences.language === 'id' ? 'Indonesia' : 'English'}
+        {/* 3. App Lifecycle Monitor (Task 03 - AppState) */}
+        <View
+          style={[
+            styles.card,
+            { backgroundColor: themeColors.surface, borderColor: themeColors.border },
+          ]}>
+          <View style={styles.sectionHeader}>
+            <Ionicons name="pulse-outline" size={20} color={themeColors.success} />
+            <Text style={[styles.sectionTitle, { color: themeColors.text }]}>
+              App Lifecycle (AppState)
+            </Text>
+            <View
+              style={[
+                styles.stateBadge,
+                { backgroundColor: themeColors.successLight },
+              ]}>
+              <Text style={[styles.stateBadgeText, { color: themeColors.success }]}>
+                {appState.toUpperCase()}
               </Text>
             </View>
-          </TouchableOpacity>
-        </View>
-
-        {/* Bagian 3: Aksi Sesi */}
-        {isAuthenticated && (
-          <TouchableOpacity
-            style={styles.logoutBtn}
-            onPress={handleLogout}
-            disabled={isAuthLoading}
-            activeOpacity={0.8}>
-            {isAuthLoading ? (
-              <ActivityIndicator size="small" color={Colors.danger} />
-            ) : (
-              <>
-                <Feather name="log-out" size={16} color={Colors.danger} />
-                <Text style={styles.logoutBtnText}>Keluar dari Akun</Text>
-              </>
-            )}
-          </TouchableOpacity>
-        )}
-      </ScrollView>
-
-      {/* Modal Ubah Nama Cepat */}
-      <Modal
-        visible={isNameModalOpen}
-        animationType="fade"
-        transparent={true}
-        onRequestClose={() => setIsNameModalOpen(false)}>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>Ubah Nama Pengguna</Text>
-            <Text style={styles.modalSub}>
-              Perubahan akan langsung tersinkron ke halaman Home, Profile, dan Settings.
-            </Text>
-            <TextInput
-              style={styles.modalInput}
-              value={draftName}
-              onChangeText={setDraftName}
-              placeholder="Masukkan nama lengkap"
-              autoFocus={true}
-            />
-            <View style={styles.modalActions}>
-              <TouchableOpacity
-                style={styles.modalCancelBtn}
-                onPress={() => setIsNameModalOpen(false)}>
-                <Text style={styles.modalCancelText}>Batal</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.modalSaveBtn, isSaving && { opacity: 0.7 }]}
-                onPress={handleSaveQuickRename}
-                disabled={isSaving}>
-                {isSaving ? (
-                  <ActivityIndicator size="small" color="#FFF" />
-                ) : (
-                  <Text style={styles.modalSaveText}>Simpan</Text>
-                )}
-              </TouchableOpacity>
-            </View>
           </View>
+          <Text style={[styles.sectionDesc, { color: themeColors.textSecondary }]}>
+            Coba pindah ke aplikasi lain (background) lalu kembali ke LokalTrip (foreground). State & preferensi otomatis diamankan saat keluar.
+          </Text>
+
+          {lifecycleLogs.map((item, idx) => (
+            <View
+              key={`${item.timestamp}-${idx}`}
+              style={[
+                styles.logRow,
+                {
+                  backgroundColor: themeColors.surfaceSubtle,
+                  borderColor: themeColors.border,
+                },
+              ]}>
+              <Text style={[styles.logState, { color: themeColors.primary }]}>
+                [{item.timestamp}] {item.state.toUpperCase()}
+              </Text>
+              <Text style={[styles.logAction, { color: themeColors.textSecondary }]}>
+                {item.action}
+              </Text>
+            </View>
+          ))}
         </View>
-      </Modal>
+      </ScrollView>
     </SafeAreaView>
   );
 }
@@ -340,286 +335,123 @@ export default function SettingsScreen() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: Colors.background,
   },
   scrollContent: {
-    paddingHorizontal: 20,
-    paddingBottom: 36,
-  },
-  sectionLabel: {
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.8,
-    color: Colors.textSecondary,
-    marginTop: 8,
-    marginBottom: 8,
+    padding: 16,
+    paddingBottom: 40,
+    gap: 16,
   },
   card: {
-    backgroundColor: Colors.surface,
-    borderRadius: 18,
+    borderRadius: 16,
     padding: 16,
     borderWidth: 1,
-    borderColor: Colors.border,
-    marginBottom: 18,
   },
-  userRow: {
+  sectionHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-  },
-  avatar: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    borderWidth: 2,
-    borderColor: Colors.primaryLight,
-  },
-  userInfo: {
-    flex: 1,
-    minWidth: 0,
-  },
-  nameRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  userName: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: Colors.text,
-    flexShrink: 1,
-  },
-  userEmail: {
-    fontSize: 12,
-    color: Colors.textSecondary,
-    marginTop: 2,
-  },
-  badgePill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: Colors.secondaryLight,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-    alignSelf: 'flex-start',
-    marginTop: 5,
-  },
-  badgeText: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: Colors.secondary,
-  },
-  infoDivider: {
-    height: 1,
-    backgroundColor: Colors.borderLight,
-    marginVertical: 14,
-  },
-  metaList: {
     gap: 8,
-    marginBottom: 14,
-  },
-  metaItem: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    gap: 12,
-  },
-  metaKey: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: Colors.textSecondary,
-    minWidth: 92,
-  },
-  metaVal: {
-    flex: 1,
-    fontSize: 12,
-    fontWeight: '600',
-    color: Colors.text,
-    textAlign: 'right',
-  },
-  quickNavRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  quickBtnPrimary: {
-    flex: 1.1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 5,
-    backgroundColor: Colors.primary,
-    paddingVertical: 10,
-    borderRadius: 11,
-  },
-  quickBtnPrimaryText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#FFF',
-  },
-  quickBtnSecondary: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 5,
-    backgroundColor: Colors.surfaceSubtle,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    paddingVertical: 10,
-    borderRadius: 11,
-  },
-  quickBtnSecondaryText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: Colors.text,
-  },
-  guestBox: {
-    alignItems: 'center',
-    paddingVertical: 12,
-    gap: 8,
-  },
-  guestTitle: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: Colors.text,
-  },
-  guestSub: {
-    fontSize: 12,
-    color: Colors.textSecondary,
-    textAlign: 'center',
-    lineHeight: 17,
     marginBottom: 6,
   },
-  loginBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: Colors.primary,
-    paddingHorizontal: 18,
-    paddingVertical: 10,
-    borderRadius: 11,
-  },
-  loginBtnText: {
-    fontSize: 13,
+  sectionTitle: {
+    fontSize: 15,
     fontWeight: '700',
-    color: '#FFF',
-  },
-  settingRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-    paddingVertical: 6,
-  },
-  settingTextCol: {
     flex: 1,
   },
-  settingTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: Colors.text,
-  },
-  settingSub: {
-    fontSize: 11,
-    color: Colors.textSecondary,
-    marginTop: 2,
-  },
-  rowDivider: {
-    height: 1,
-    backgroundColor: Colors.borderLight,
-    marginVertical: 10,
-  },
-  langPill: {
-    backgroundColor: Colors.primaryLight,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 9,
-  },
-  langPillText: {
+  sectionDesc: {
     fontSize: 12,
-    fontWeight: '700',
-    color: Colors.primary,
+    lineHeight: 18,
+    marginBottom: 12,
   },
-  logoutBtn: {
+  inputLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    marginBottom: 6,
+    marginTop: 6,
+  },
+  input: {
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 14,
+  },
+  textArea: {
+    minHeight: 72,
+    textAlignVertical: 'top',
+  },
+  saveBtn: {
+    marginTop: 14,
+    borderRadius: 12,
+    paddingVertical: 12,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    backgroundColor: Colors.dangerLight,
-    borderWidth: 1,
-    borderColor: '#FECACA',
-    paddingVertical: 13,
-    borderRadius: 14,
   },
-  logoutBtnText: {
+  saveBtnText: {
+    color: '#FFF',
     fontSize: 14,
     fontWeight: '700',
-    color: Colors.danger,
   },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 20,
-  },
-  modalCard: {
-    width: '100%',
-    backgroundColor: Colors.surface,
-    borderRadius: 18,
-    padding: 20,
-  },
-  modalTitle: {
-    fontSize: 17,
-    fontWeight: '800',
-    color: Colors.text,
-  },
-  modalSub: {
-    fontSize: 12,
-    color: Colors.textSecondary,
-    marginTop: 4,
-    marginBottom: 14,
-    lineHeight: 17,
-  },
-  modalInput: {
-    backgroundColor: Colors.surfaceSubtle,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 14,
-    color: Colors.text,
-    marginBottom: 16,
-  },
-  modalActions: {
+  pillRow: {
     flexDirection: 'row',
-    gap: 10,
+    gap: 8,
+    flexWrap: 'wrap',
   },
-  modalCancelBtn: {
-    flex: 1,
-    paddingVertical: 11,
+  optionPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: Colors.border,
-    alignItems: 'center',
   },
-  modalCancelText: {
+  optionPillText: {
     fontSize: 13,
     fontWeight: '600',
-    color: Colors.textSecondary,
   },
-  modalSaveBtn: {
-    flex: 1,
-    paddingVertical: 11,
-    borderRadius: 10,
-    backgroundColor: Colors.primary,
+  switchRow: {
+    flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingTop: 12,
+    marginTop: 12,
+    borderTopWidth: 1,
   },
-  modalSaveText: {
-    fontSize: 13,
+  switchTextCol: {
+    flex: 1,
+    paddingRight: 12,
+  },
+  switchTitle: {
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  switchSub: {
+    fontSize: 12,
+    marginTop: 2,
+  },
+  stateBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+  },
+  stateBadgeText: {
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  logRow: {
+    borderRadius: 10,
+    borderWidth: 1,
+    padding: 10,
+    marginTop: 8,
+  },
+  logState: {
+    fontSize: 12,
     fontWeight: '700',
-    color: '#FFF',
+  },
+  logAction: {
+    fontSize: 12,
+    marginTop: 2,
   },
 });

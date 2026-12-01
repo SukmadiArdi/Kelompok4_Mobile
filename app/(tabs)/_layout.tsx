@@ -2,7 +2,9 @@ import React from 'react';
 import { Tabs } from 'expo-router';
 import { Platform } from 'react-native';
 import { Ionicons, Feather } from '@expo/vector-icons';
-import { Colors } from '@/src/constants/Theme';
+import { useColorScheme } from '@/components/useColorScheme';
+import { getThemeColors } from '@/src/constants/Theme';
+import { useApp } from '@/src/context/AppContext';
 
 // Fungsi render icon di luar komponen untuk optimasi performa dan menghindari warning linter
 const renderHomeIcon = ({ color, focused }: { color: any; focused: boolean }) => (
@@ -53,15 +55,19 @@ const renderTodoIcon = ({ color, focused }: { color: any; focused: boolean }) =>
   />
 );
 export default function TabLayout() {
+  const systemScheme = useColorScheme();
+  const { userPreferences } = useApp();
+  const themeColors = getThemeColors(userPreferences.theme, systemScheme);
+
   return (
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: Colors.primary,
-        tabBarInactiveTintColor: Colors.textMuted,
+        tabBarActiveTintColor: themeColors.primary,
+        tabBarInactiveTintColor: themeColors.textMuted,
         tabBarStyle: {
-          backgroundColor: Colors.surface,
-          borderTopColor: Colors.border,
+          backgroundColor: themeColors.surface,
+          borderTopColor: themeColors.border,
           borderTopWidth: 1,
           height: Platform.OS === 'ios' ? 84 : 64,
           paddingTop: 8,

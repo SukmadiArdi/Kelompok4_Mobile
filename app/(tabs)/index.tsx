@@ -11,7 +11,8 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons, Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { Colors } from '@/src/constants/Theme';
+import { useColorScheme } from '@/components/useColorScheme';
+import { Colors, getThemeColors, isDarkTheme } from '@/src/constants/Theme';
 import { useApp } from '@/src/context/AppContext';
 import { useAuth } from '@/src/context/AuthContext';
 import { Header } from '@/src/components/common/Header';
@@ -43,6 +44,7 @@ interface QuickStatItem {
 }
 
 export default function HomeScreen() {
+  const systemScheme = useColorScheme();
   const {
     experiences,
     gems,
@@ -52,8 +54,12 @@ export default function HomeScreen() {
     isOnline,
     apiError,
     refreshApiData,
+    userPreferences,
   } = useApp();
   const { user, isAuthenticated } = useAuth();
+
+  const themeColors = getThemeColors(userPreferences.theme, systemScheme);
+  const darkMode = isDarkTheme(userPreferences.theme, systemScheme);
 
   const [search, setSearch] = useState('');
   const [selectedExpForBooking, setSelectedExpForBooking] = useState<Experience | null>(null);
@@ -114,7 +120,7 @@ export default function HomeScreen() {
   );
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: themeColors.background }]}>
       <Header />
       
       <ScrollView
@@ -123,30 +129,40 @@ export default function HomeScreen() {
           <RefreshControl
             refreshing={isLoading}
             onRefresh={handleRefresh}
-            colors={[Colors.primary]}
-            tintColor={Colors.primary}
+            colors={[themeColors.primary]}
+            tintColor={themeColors.primary}
           />
         }
         contentContainerStyle={styles.scrollContainer}>
         {/* Global User State Sync Card (Home <-> Profile <-> Settings) */}
-        <View style={styles.userSyncCard}>
+        <View
+          style={[
+            styles.userSyncCard,
+            { backgroundColor: themeColors.surface, borderColor: themeColors.border },
+          ]}>
           <Pressable
             onPress={() => router.push('/(tabs)/profile')}
             style={({ pressed }) => [styles.userSyncMain, pressed && { opacity: 0.8 }]}>
             {isAuthenticated && user?.avatar ? (
               <Image source={{ uri: user.avatar }} style={styles.userSyncAvatar} />
             ) : (
-              <View style={styles.userSyncAvatarFallback}>
+              <View
+                style={[
+                  styles.userSyncAvatarFallback,
+                  { backgroundColor: themeColors.primaryLight },
+                ]}>
                 <Ionicons
                   name={isAuthenticated ? 'person' : 'person-outline'}
                   size={20}
-                  color={Colors.primary}
+                  color={themeColors.primary}
                 />
               </View>
             )}
             <View style={styles.userSyncInfo}>
               <View style={styles.userSyncNameRow}>
-                <Text style={styles.userSyncGreeting} numberOfLines={1}>
+                <Text
+                  style={[styles.userSyncGreeting, { color: themeColors.text }]}
+                  numberOfLines={1}>
                   Halo, {isAuthenticated && user ? user.name : 'Penjelajah Tamu'}!
                 </Text>
                 <View style={styles.userSyncStatusPill}>
@@ -155,9 +171,11 @@ export default function HomeScreen() {
                   </Text>
                 </View>
               </View>
-              <Text style={styles.userSyncMeta} numberOfLines={1}>
+              <Text
+                style={[styles.userSyncMeta, { color: themeColors.textSecondary }]}
+                numberOfLines={1}>
                 {isAuthenticated && user
-                  ? `${user.email} · ${user.badge || 'Penjelajah Nusantara'}`
+                  ? `${user.email} · Tema: ${darkMode ? 'Gelap' : 'Terang'}`
                   : 'Ketuk untuk masuk atau kelola profil'}
               </Text>
             </View>
@@ -165,10 +183,14 @@ export default function HomeScreen() {
 
           <Pressable
             onPress={() => router.push('/settings' as any)}
-            style={({ pressed }) => [styles.userSyncSettingsBtn, pressed && styles.cardPressed]}
+            style={({ pressed }) => [
+              styles.userSyncSettingsBtn,
+              { backgroundColor: themeColors.surfaceSubtle, borderColor: themeColors.border },
+              pressed && styles.cardPressed,
+            ]}
             accessibilityLabel="Buka Pengaturan"
             hitSlop={6}>
-            <Ionicons name="settings-outline" size={19} color={Colors.text} />
+            <Ionicons name="settings-outline" size={19} color={themeColors.text} />
           </Pressable>
         </View>
 

@@ -83,6 +83,21 @@ export const DEFAULT_DEMO_USER: User = {
   provider: 'local',
 };
 
+/**
+ * Salted hash function untuk mengamankan password mock agar tidak pernah
+ * tersimpan dalam bentuk plain-text di AsyncStorage (Audit Keamanan Modul 4).
+ */
+export function hashPassword(password: string): string {
+  let hash = 0x811c9dc5;
+  const prime = 0x01000193;
+  const salted = `lokaltrip_sec_salt_2026_${password}`;
+  for (let i = 0; i < salted.length; i++) {
+    hash ^= salted.charCodeAt(i);
+    hash = Math.imul(hash, prime);
+  }
+  return 'lthash_' + (hash >>> 0).toString(16);
+}
+
 interface StoredUserAccount extends User {
   passwordHash: string;
 }
@@ -92,11 +107,11 @@ async function getStoredUsers(): Promise<StoredUserAccount[]> {
   try {
     const raw = await AsyncStorage.getItem(USERS_DB_KEY);
     if (!raw) {
-      // Seed initial demo account
+      // Seed initial demo account (password di-hash, tidak plain text)
       const initial: StoredUserAccount[] = [
         {
           ...DEFAULT_DEMO_USER,
-          passwordHash: 'password123',
+          passwordHash: hashPassword('password123'),
         },
       ];
       await AsyncStorage.setItem(USERS_DB_KEY, JSON.stringify(initial));
@@ -108,7 +123,7 @@ async function getStoredUsers(): Promise<StoredUserAccount[]> {
     return [
       {
         ...DEFAULT_DEMO_USER,
-        passwordHash: 'password123',
+        passwordHash: hashPassword('password123'),
       },
     ];
   }
@@ -287,8 +302,11 @@ class AuthService {
 
     // 4. Fallback ke Local Mock Store (Untuk testing & demo offline)
     const users = await getStoredUsers();
+    const targetHash = hashPassword(cleanPass);
     const matched = users.find(
-      (u) => u.email.toLowerCase() === cleanEmail && u.passwordHash === cleanPass
+      (u) =>
+        u.email.toLowerCase() === cleanEmail &&
+        (u.passwordHash === targetHash || u.passwordHash === cleanPass)
     );
 
     if (matched) {
@@ -434,7 +452,7 @@ class AuthService {
       role: 'traveler',
       createdAt: new Date().toISOString().split('T')[0],
       provider: 'local',
-      passwordHash: cleanPass,
+      passwordHash: hashPassword(cleanPass), // Terenkripsi hash (BUKAN plain text di AsyncStorage)
     };
 
     users.push(newUser);
@@ -498,6 +516,26 @@ class AuthService {
 
       await this.persistUserSession(updated);
 
+      // Sinkronkan ke Supabase Auth metadata jika terkonfigurasi & ada sesi aktif
+      if (isSupabaseConfigured()) {
+        try {
+          const { data: sessionData } = await supabase.auth.getSession();
+          if (sessionData?.session) {
+            await supabase.auth.updateUser({
+              data: {
+                name: updated.name,
+                full_name: updated.name,
+                phone: updated.phone || '',
+                bio: updated.bio || '',
+                avatar_url: updated.avatar || '',
+              },
+            });
+          }
+        } catch (sbErr) {
+          console.warn('Supabase updateUser metadata warning:', sbErr);
+        }
+      }
+
       // Sinkronkan ke local DB jika akun lokal
       const users = await getStoredUsers();
       const idx = users.findIndex((u) => u.id === userId);
@@ -505,7 +543,7 @@ class AuthService {
         users[idx] = { ...users[idx], ...updates };
         await saveStoredUsers(users);
       } else {
-        users.push({ ...updated, passwordHash: 'password123' });
+        users.push({ ...updated, passwordHash: hashPassword('password123') });
         await saveStoredUsers(users);
       }
 

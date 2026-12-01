@@ -7,9 +7,11 @@ import { StatusBar } from 'expo-status-bar';
 import 'react-native-reanimated';
 
 import { useColorScheme } from '@/components/useColorScheme';
-import { AppProvider } from '@/src/context/AppContext';
+import { AppProvider, useApp } from '@/src/context/AppContext';
 import { AuthProvider, useAuth } from '@/src/context/AuthContext';
-import { Colors } from '@/src/constants/Theme';
+import { Colors, getThemeColors, isDarkTheme } from '@/src/constants/Theme';
+import { useNotificationResponse } from '@/hooks/useNotificationResponse';
+import { configureForegroundNotificationHandler } from '@/src/services/pushNotificationService';
 
 export {
   ErrorBoundary,
@@ -30,46 +32,62 @@ export default function RootLayout() {
     if (error) throw error;
   }, [error]);
 
-  useEffect(() => {
-    if (loaded) {
-      SplashScreen.hideAsync();
-    }
-  }, [loaded]);
-
-  if (!loaded) {
-    return null;
-  }
-
   return (
     <AuthProvider>
       <AppProvider>
-        <RootLayoutNav />
+        <RootLayoutNav fontsLoaded={loaded} />
       </AppProvider>
     </AuthProvider>
   );
 }
 
-function RootLayoutNav() {
-  const colorScheme = useColorScheme();
+function RootLayoutNav({ fontsLoaded }: { fontsLoaded: boolean }) {
+  const systemColorScheme = useColorScheme();
+  const { userPreferences } = useApp();
   const { isAuthenticated, isInitializing } = useAuth();
   const segments = useSegments();
   const router = useRouter();
   const rootNavigationState = useRootNavigationState();
 
+  const darkMode = isDarkTheme(userPreferences.theme, systemColorScheme);
+  const themeColors = getThemeColors(userPreferences.theme, systemColorScheme);
+
+  // [WEEK 11 - TASK 03: GLOBAL NOTIFICATION TAP & DEEP LINK LISTENER]
+  useNotificationResponse();
+
   useEffect(() => {
-    if (isInitializing || !rootNavigationState?.key) {
+    configureForegroundNotificationHandler();
+  }, []);
+
+  // Sembunyikan native splash screen setelah font & sesi auth siap dimuat
+  useEffect(() => {
+    if (fontsLoaded && !isInitializing) {
+      SplashScreen.hideAsync().catch(() => {});
+    }
+  }, [fontsLoaded, isInitializing]);
+
+  // [WEEK 5 / MODUL 4: ROUTE PROTECTION NAVIGATION GUARD]
+  useEffect(() => {
+    if (!fontsLoaded || isInitializing || !rootNavigationState?.key) {
       return;
     }
 
-    const firstSegment = segments[0];
-    const inAuthGroup = firstSegment === 'auth' || firstSegment === 'login';
+    const firstSegment = (segments[0] as string) || '';
+    const inAuthGroup =
+      firstSegment === 'auth' ||
+      firstSegment === 'login' ||
+      firstSegment === 'modal';
 
     if (!isAuthenticated && !inAuthGroup) {
       router.replace('/auth/login');
-    } else if (isAuthenticated && inAuthGroup) {
+    } else if (isAuthenticated && inAuthGroup && firstSegment !== 'modal') {
       router.replace('/(tabs)');
     }
-  }, [isAuthenticated, isInitializing, segments, router, rootNavigationState?.key]);
+  }, [isAuthenticated, isInitializing, fontsLoaded, segments, router, rootNavigationState?.key]);
+
+  if (!fontsLoaded) {
+    return null;
+  }
 
   if (isInitializing) {
     return (
@@ -78,11 +96,11 @@ function RootLayoutNav() {
           flex: 1,
           justifyContent: 'center',
           alignItems: 'center',
-          backgroundColor: Colors.background,
+          backgroundColor: themeColors.background,
           gap: 12,
         }}>
-        <ActivityIndicator size="large" color={Colors.primary} />
-        <Text style={{ color: Colors.textSecondary, fontSize: 13, fontWeight: '600' }}>
+        <ActivityIndicator size="large" color={themeColors.primary} />
+        <Text style={{ color: themeColors.textSecondary, fontSize: 13, fontWeight: '600' }}>
           Memverifikasi sesi aman...
         </Text>
       </View>
@@ -90,12 +108,12 @@ function RootLayoutNav() {
   }
 
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <StatusBar style="dark" />
+    <ThemeProvider value={darkMode ? DarkTheme : DefaultTheme}>
+      <StatusBar style={darkMode ? 'light' : 'dark'} />
       <Stack
         screenOptions={{
           headerShown: false,
-          contentStyle: { backgroundColor: Colors.background },
+          contentStyle: { backgroundColor: themeColors.background },
         }}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen
@@ -182,6 +200,20 @@ function RootLayoutNav() {
           options={{
             headerShown: true,
             title: 'Detail Materi',
+          }}
+        />
+        <Stack.Screen
+          name="notifications"
+          options={{
+            headerShown: false,
+            animation: 'slide_from_right',
+          }}
+        />
+        <Stack.Screen
+          name="settings"
+          options={{
+            headerShown: false,
+            animation: 'slide_from_right',
           }}
         />
       </Stack>
