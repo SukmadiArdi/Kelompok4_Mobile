@@ -1,3 +1,6 @@
+//Nim 2023-049
+// AChmad Ardii Sukmadi
+
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';

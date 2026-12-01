@@ -64,6 +64,11 @@ const supabaseAnonKey =
   (process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || '').trim() ||
   'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.dummy_anon_key';
 
+export const isSupabaseSecretKeyUsed = (): boolean => {
+  const key = (process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || '').trim();
+  return key.startsWith('sb_secret_');
+};
+
 export const isSupabaseConfigured = (): boolean => {
   const url = (process.env.EXPO_PUBLIC_SUPABASE_URL || '').trim();
   const key = (process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || '').trim();
@@ -75,6 +80,13 @@ export const isSupabaseConfigured = (): boolean => {
     !key.includes('dummy_anon_key')
   );
 };
+
+if (isSupabaseSecretKeyUsed()) {
+  console.warn(
+    '[Supabase Config Warning] EXPO_PUBLIC_SUPABASE_ANON_KEY menggunakan key "sb_secret_...". ' +
+      'Ganti dengan Publishable/Anon key ("sb_publishable_..." atau JWT "eyJ...") dari Supabase Dashboard -> Project Settings -> API.'
+  );
+}
 
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   auth: {

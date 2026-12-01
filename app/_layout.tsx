@@ -1,14 +1,15 @@
 import { useFonts } from 'expo-font';
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider, useRouter, useSegments } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider, useRootNavigationState, useRouter, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
+import { ActivityIndicator, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import 'react-native-reanimated';
 
 import { useColorScheme } from '@/components/useColorScheme';
 import { AppProvider, useApp } from '@/src/context/AppContext';
 import { AuthProvider, useAuth } from '@/src/context/AuthContext';
-import { getThemeColors, isDarkTheme } from '@/src/constants/Theme';
+import { Colors, getThemeColors, isDarkTheme } from '@/src/constants/Theme';
 import { useNotificationResponse } from '@/hooks/useNotificationResponse';
 import { configureForegroundNotificationHandler } from '@/src/services/pushNotificationService';
 
@@ -43,9 +44,10 @@ export default function RootLayout() {
 function RootLayoutNav({ fontsLoaded }: { fontsLoaded: boolean }) {
   const systemColorScheme = useColorScheme();
   const { userPreferences } = useApp();
-  const { isAuthenticated, isLoading } = useAuth();
+  const { isAuthenticated, isInitializing } = useAuth();
   const segments = useSegments();
   const router = useRouter();
+  const rootNavigationState = useRootNavigationState();
 
   const darkMode = isDarkTheme(userPreferences.theme, systemColorScheme);
   const themeColors = getThemeColors(userPreferences.theme, systemColorScheme);
@@ -59,14 +61,16 @@ function RootLayoutNav({ fontsLoaded }: { fontsLoaded: boolean }) {
 
   // Sembunyikan native splash screen setelah font & sesi auth siap dimuat
   useEffect(() => {
-    if (fontsLoaded && !isLoading) {
+    if (fontsLoaded && !isInitializing) {
       SplashScreen.hideAsync().catch(() => {});
     }
-  }, [fontsLoaded, isLoading]);
+  }, [fontsLoaded, isInitializing]);
 
   // [WEEK 5 / MODUL 4: ROUTE PROTECTION NAVIGATION GUARD]
   useEffect(() => {
-    if (!fontsLoaded || isLoading) return;
+    if (!fontsLoaded || isInitializing || !rootNavigationState?.key) {
+      return;
+    }
 
     const firstSegment = (segments[0] as string) || '';
     const inAuthGroup =
@@ -75,16 +79,32 @@ function RootLayoutNav({ fontsLoaded }: { fontsLoaded: boolean }) {
       firstSegment === 'modal';
 
     if (!isAuthenticated && !inAuthGroup) {
-      // Pengguna belum login dan mengakses halaman privat -> redirect ke /login
-      router.replace('/login');
+      router.replace('/auth/login');
     } else if (isAuthenticated && inAuthGroup && firstSegment !== 'modal') {
-      // Pengguna sudah login tapi masih di halaman login/register -> redirect ke halaman utama
       router.replace('/(tabs)');
     }
-  }, [isAuthenticated, isLoading, fontsLoaded, segments, router]);
+  }, [isAuthenticated, isInitializing, fontsLoaded, segments, router, rootNavigationState?.key]);
 
   if (!fontsLoaded) {
     return null;
+  }
+
+  if (isInitializing) {
+    return (
+      <View
+        style={{
+          flex: 1,
+          justifyContent: 'center',
+          alignItems: 'center',
+          backgroundColor: themeColors.background,
+          gap: 12,
+        }}>
+        <ActivityIndicator size="large" color={themeColors.primary} />
+        <Text style={{ color: themeColors.textSecondary, fontSize: 13, fontWeight: '600' }}>
+          Memverifikasi sesi aman...
+        </Text>
+      </View>
+    );
   }
 
   return (
@@ -151,6 +171,13 @@ function RootLayoutNav({ fontsLoaded }: { fontsLoaded: boolean }) {
             headerShown: false,
             animation: 'slide_from_bottom',
             presentation: 'modal',
+          }}
+        />
+        <Stack.Screen
+          name="settings"
+          options={{
+            headerShown: false,
+            animation: 'slide_from_right',
           }}
         />
         <Stack.Screen

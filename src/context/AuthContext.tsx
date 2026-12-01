@@ -1,13 +1,16 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
-import * as SecureStore from 'expo-secure-store';
+import type { Session } from '@supabase/supabase-js';
 import { router } from 'expo-router';
 import { User, AuthResponse } from '../types';
-import { authService, generateMockJwt } from '../services/authService';
+import { authService, generateMockJwt, mapSupabaseUser } from '../services/authService';
 import { supabase } from '../lib/supabase';
+import { tokenStorage } from '../utils/tokenStorage';
 
 interface AuthContextType {
   user: User | null;
+  session: Session | null;
   isAuthenticated: boolean;
+  isInitializing: boolean;
   isLoading: boolean;
   login: (email: string, password: string) => Promise<AuthResponse>;
   register: (name: string, email: string, password: string, phone?: string) => Promise<AuthResponse>;
@@ -22,64 +25,60 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
+  const [session, setSession] = useState<Session | null>(null);
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isInitializing, setIsInitializing] = useState<boolean>(true);
+  const [isActionLoading, setIsActionLoading] = useState<boolean>(false);
 
-  // Restore session on mount
+  // Rehidrasi sesi pada startup + langganan real-time onAuthStateChange
   useEffect(() => {
     let isMounted = true;
+
+    const syncFromSupabaseSession = async (activeSession: Session) => {
+      await tokenStorage.saveToken(activeSession.access_token).catch(() => {});
+      const savedUser = await authService.getCurrentUser();
+      const mergedUser = mapSupabaseUser(
+        activeSession.user,
+        savedUser?.id === activeSession.user.id ? savedUser : null
+      );
+      await authService.persistUserSession(mergedUser);
+      if (isMounted) {
+        setSession(activeSession);
+        setUser(mergedUser);
+        setIsAuthenticated(true);
+      }
+    };
+
     const restoreSession = async () => {
       try {
-        // Cek sesi aktif Supabase atau fallback SecureStore
-        let token: string | null = null;
-        let supabaseSessionUser: any = null;
+        let activeSession: Session | null = null;
         try {
           const { data } = await supabase.auth.getSession();
-          token = data.session?.access_token || null;
-          supabaseSessionUser = data.session?.user || null;
+          activeSession = data?.session ?? null;
         } catch {
-          // Abaikan jika offline / dev
+          // Abaikan jika offline / belum terkonfigurasi
         }
 
-        if (!token) {
-          token = await SecureStore.getItemAsync('access_token').catch(() => null);
+        if (activeSession?.user) {
+          await syncFromSupabaseSession(activeSession);
+          return;
         }
 
-        let savedUser = await authService.getCurrentUser();
-        if (!savedUser && supabaseSessionUser) {
-          savedUser = {
-            id: supabaseSessionUser.id,
-            name:
-              supabaseSessionUser.user_metadata?.name ||
-              supabaseSessionUser.user_metadata?.full_name ||
-              (supabaseSessionUser.email ? supabaseSessionUser.email.split('@')[0] : 'Penjelajah'),
-            email: supabaseSessionUser.email || '',
-            phone: supabaseSessionUser.user_metadata?.phone || '',
-            bio: supabaseSessionUser.user_metadata?.bio || '',
-            avatar:
-              supabaseSessionUser.user_metadata?.avatar_url ||
-              'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=200&auto=format&fit=crop&q=80',
-            badge: 'Penjelajah Nusantara',
-            role: 'traveler',
-            createdAt:
-              supabaseSessionUser.created_at?.split('T')[0] ||
-              new Date().toISOString().split('T')[0],
-            provider: 'supabase',
-          };
-          await authService.updateProfile(savedUser.id, savedUser).catch(() => {});
-        }
+        // Fallback ke sesi lokal/demo yang tersimpan di SecureStore
+        const token = await tokenStorage.getToken().catch(() => null);
+        const savedUser = await authService.getCurrentUser();
 
         if (isMounted) {
-          if (token && savedUser) {
-            setUser(savedUser);
-            setIsAuthenticated(true);
-          } else if (savedUser) {
-            // Sinkronisasi access_token jika akun telah tersimpan
-            const mockToken = generateMockJwt(savedUser.id, savedUser.email);
-            await SecureStore.setItemAsync('access_token', mockToken).catch(() => {});
+          if (savedUser && savedUser.provider !== 'supabase') {
+            if (!token) {
+              const mockToken = generateMockJwt(savedUser.id, savedUser.email);
+              await tokenStorage.saveToken(mockToken).catch(() => {});
+            }
+            setSession(null);
             setUser(savedUser);
             setIsAuthenticated(true);
           } else {
+            setSession(null);
             setUser(null);
             setIsAuthenticated(false);
           }
@@ -87,73 +86,70 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       } catch (err) {
         console.warn('Error restoring auth session:', err);
         if (isMounted) {
+          setSession(null);
           setUser(null);
           setIsAuthenticated(false);
         }
       } finally {
         if (isMounted) {
-          setIsLoading(false);
+          setIsInitializing(false);
         }
       }
     };
 
     void restoreSession();
 
-    // Berlangganan perubahan sesi autentikasi secara real-time (Modul 4: onAuthStateChange)
-    const { data: authListener } = supabase.auth.onAuthStateChange(
-      async (event, session) => {
-        if (!isMounted) return;
-        console.log(`[Supabase Auth Event] ${event}`, session?.user?.id || 'No active session');
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange(async (event, nextSession) => {
+      if (!isMounted) return;
+      console.log('[AuthContext] Auth Event:', event);
 
-        if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') {
-          if (session?.access_token) {
-            await SecureStore.setItemAsync('access_token', session.access_token).catch(() => {});
-          }
-          const currentUser = await authService.getCurrentUser();
-          if (currentUser && isMounted) {
-            setUser(currentUser);
-            setIsAuthenticated(true);
-          }
-        } else if (event === 'SIGNED_OUT') {
-          await SecureStore.deleteItemAsync('access_token').catch(() => {});
-          if (isMounted) {
-            setUser(null);
-            setIsAuthenticated(false);
-          }
+      if (nextSession?.user) {
+        await syncFromSupabaseSession(nextSession);
+      } else if (event === 'SIGNED_OUT') {
+        await tokenStorage.deleteToken().catch(() => {});
+        await authService.clearCurrentUserSession();
+        if (isMounted) {
+          setSession(null);
+          setUser(null);
+          setIsAuthenticated(false);
         }
+      } else if (isMounted) {
+        setSession(null);
       }
-    );
+    });
 
     return () => {
       isMounted = false;
-      authListener?.subscription?.unsubscribe();
+      subscription.unsubscribe();
     };
   }, []);
 
   /**
-   * Login (Task 01 - Supabase & Token-Based Authentication)
-   * Menyimpan access_token ke SecureStore, memperbarui isAuthenticated, dan log token
+   * Login (Supabase Auth & Token-Based Authentication)
    */
   const login = useCallback(async (email: string, password: string): Promise<AuthResponse> => {
-    setIsLoading(true);
+    setIsActionLoading(true);
     try {
       const res = await authService.login(email, password);
       if (res.success && res.user) {
         if (res.access_token) {
-          console.log("Supabase JWT Token:", res.access_token);
-          await SecureStore.setItemAsync('access_token', res.access_token).catch(() => {});
+          await tokenStorage.saveToken(res.access_token).catch(() => {});
         }
+        const { data } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
+        setSession(data?.session ?? null);
         setUser(res.user);
         setIsAuthenticated(true);
       }
       return res;
     } finally {
-      setIsLoading(false);
+      setIsActionLoading(false);
     }
   }, []);
 
   /**
-   * Register (Task 01 - Supabase & Token-Based Authentication)
+   * Register (Supabase Auth Sign Up)
    */
   const register = useCallback(
     async (
@@ -162,20 +158,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       password: string,
       phone?: string
     ): Promise<AuthResponse> => {
-      setIsLoading(true);
+      setIsActionLoading(true);
       try {
         const res = await authService.register(name, email, password, phone);
-        if (res.success && res.user) {
+        if (res.success && res.user && !res.requiresEmailConfirmation) {
           if (res.access_token) {
-            console.log("Supabase JWT Token:", res.access_token);
-            await SecureStore.setItemAsync('access_token', res.access_token).catch(() => {});
+            await tokenStorage.saveToken(res.access_token).catch(() => {});
           }
+          const { data } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
+          setSession(data?.session ?? null);
           setUser(res.user);
           setIsAuthenticated(true);
         }
         return res;
       } finally {
-        setIsLoading(false);
+        setIsActionLoading(false);
       }
     },
     []
@@ -185,42 +182,33 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
    * 1-Click Demo Login
    */
   const loginDemo = useCallback(async (): Promise<void> => {
-    setIsLoading(true);
+    setIsActionLoading(true);
     try {
       const demoUser = await authService.loginDemo();
+      setSession(null);
       setUser(demoUser);
       setIsAuthenticated(true);
     } finally {
-      setIsLoading(false);
+      setIsActionLoading(false);
     }
   }, []);
 
   /**
-   * Logout (Task 03 - Supabase Session Management & Logout)
-   * 1. Panggil await supabase.auth.signOut()
-   * 2. Menghapus access_token dari storage: await SecureStore.deleteItemAsync("access_token")
-   * 3. Mereset state isAuthenticated menjadi false
-   * 4. Log console.log("Status token setelah logout:", null)
-   * 5. Mengarahkan navigasi kembali ke halaman Login (router.replace("/login"))
+   * Logout (Supabase Sign Out + Hapus Token di SecureStore + Redirect ke Login)
    */
   const logout = useCallback(async (): Promise<void> => {
-    setIsLoading(true);
+    setIsActionLoading(true);
     try {
-      await supabase.auth.signOut().catch((err) => {
-        console.warn('Supabase signOut error:', err);
-      });
-      await SecureStore.deleteItemAsync('access_token').catch((err) => {
-        console.warn('Gagal menghapus access_token:', err);
-      });
       await authService.logout();
+      setSession(null);
       setUser(null);
       setIsAuthenticated(false);
-      console.log("Status token setelah logout:", null);
-      router.replace('/login' as any);
+      console.log('Status token setelah logout:', null);
+      router.replace('/auth/login' as any);
     } catch (err) {
       console.error('Logout error:', err);
     } finally {
-      setIsLoading(false);
+      setIsActionLoading(false);
     }
   }, []);
 
@@ -229,7 +217,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (!user) {
         return { success: false, message: 'Tidak ada sesi pengguna aktif.' };
       }
-      const res = await authService.updateProfile(user.id, updates);
+      const res = await authService.updateProfile(user.id, updates, user);
       if (res.success && res.user) {
         setUser(res.user);
       }
@@ -249,10 +237,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return authService.resetPassword(email);
   }, []);
 
+  const isLoading = isInitializing || isActionLoading;
+
   const contextValue = useMemo<AuthContextType>(
     () => ({
       user,
+      session,
       isAuthenticated,
+      isInitializing,
       isLoading,
       login,
       register,
@@ -264,7 +256,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }),
     [
       user,
+      session,
       isAuthenticated,
+      isInitializing,
       isLoading,
       login,
       register,
