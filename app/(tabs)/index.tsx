@@ -13,6 +13,7 @@ import { Ionicons, Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { Colors } from '@/src/constants/Theme';
 import { useApp } from '@/src/context/AppContext';
+import { useAuth } from '@/src/context/AuthContext';
 import { Header } from '@/src/components/common/Header';
 import { SearchBar } from '@/src/components/common/SearchBar';
 import { ExperienceCard } from '@/src/components/experiences/ExperienceCard';
@@ -52,6 +53,7 @@ export default function HomeScreen() {
     apiError,
     refreshApiData,
   } = useApp();
+  const { user, isAuthenticated } = useAuth();
 
   const [search, setSearch] = useState('');
   const [selectedExpForBooking, setSelectedExpForBooking] = useState<Experience | null>(null);
@@ -126,6 +128,50 @@ export default function HomeScreen() {
           />
         }
         contentContainerStyle={styles.scrollContainer}>
+        {/* Global User State Sync Card (Home <-> Profile <-> Settings) */}
+        <View style={styles.userSyncCard}>
+          <Pressable
+            onPress={() => router.push('/(tabs)/profile')}
+            style={({ pressed }) => [styles.userSyncMain, pressed && { opacity: 0.8 }]}>
+            {isAuthenticated && user?.avatar ? (
+              <Image source={{ uri: user.avatar }} style={styles.userSyncAvatar} />
+            ) : (
+              <View style={styles.userSyncAvatarFallback}>
+                <Ionicons
+                  name={isAuthenticated ? 'person' : 'person-outline'}
+                  size={20}
+                  color={Colors.primary}
+                />
+              </View>
+            )}
+            <View style={styles.userSyncInfo}>
+              <View style={styles.userSyncNameRow}>
+                <Text style={styles.userSyncGreeting} numberOfLines={1}>
+                  Halo, {isAuthenticated && user ? user.name : 'Penjelajah Tamu'}!
+                </Text>
+                <View style={styles.userSyncStatusPill}>
+                  <Text style={styles.userSyncStatusText}>
+                    {isAuthenticated ? 'Aktif' : 'Tamu'}
+                  </Text>
+                </View>
+              </View>
+              <Text style={styles.userSyncMeta} numberOfLines={1}>
+                {isAuthenticated && user
+                  ? `${user.email} · ${user.badge || 'Penjelajah Nusantara'}`
+                  : 'Ketuk untuk masuk atau kelola profil'}
+              </Text>
+            </View>
+          </Pressable>
+
+          <Pressable
+            onPress={() => router.push('/settings' as any)}
+            style={({ pressed }) => [styles.userSyncSettingsBtn, pressed && styles.cardPressed]}
+            accessibilityLabel="Buka Pengaturan"
+            hitSlop={6}>
+            <Ionicons name="settings-outline" size={19} color={Colors.text} />
+          </Pressable>
+        </View>
+
         {/* Hero Banner */}
         <View style={styles.heroCard}>
           <View style={styles.heroTextContent}>
@@ -401,6 +447,86 @@ const styles = StyleSheet.create({
   },
   scrollContainer: {
     paddingBottom: 36,
+  },
+  userSyncCard: {
+    marginHorizontal: 20,
+    marginBottom: 14,
+    backgroundColor: Colors.surface,
+    borderRadius: 16,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.04,
+    shadowRadius: 6,
+    elevation: 1,
+  },
+  userSyncMain: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    minWidth: 0,
+  },
+  userSyncAvatar: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1.5,
+    borderColor: Colors.primaryLight,
+  },
+  userSyncAvatarFallback: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: Colors.primaryLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  userSyncInfo: {
+    flex: 1,
+    minWidth: 0,
+  },
+  userSyncNameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  userSyncGreeting: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: Colors.text,
+    flexShrink: 1,
+  },
+  userSyncStatusPill: {
+    backgroundColor: Colors.secondaryLight,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  userSyncStatusText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: Colors.secondary,
+  },
+  userSyncMeta: {
+    fontSize: 11,
+    color: Colors.textSecondary,
+    marginTop: 2,
+  },
+  userSyncSettingsBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: Colors.surfaceSubtle,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   heroCard: {
     marginHorizontal: 20,

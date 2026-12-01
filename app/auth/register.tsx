@@ -69,7 +69,15 @@ export default function RegisterScreen() {
     try {
       const res = await register(name, email, password, phone);
       if (res.success) {
-        router.replace('/(tabs)/profile');
+        if (res.requiresEmailConfirmation) {
+          Alert.alert(
+            'Konfirmasi Email',
+            res.message || 'Silakan cek email Anda untuk verifikasi sebelum masuk.',
+            [{ text: 'OK', onPress: () => router.replace('/auth/login' as any) }]
+          );
+        } else {
+          router.replace('/(tabs)');
+        }
       } else {
         setErrorMessage(res.message || 'Gagal mendaftarkan akun.');
       }
@@ -132,6 +140,8 @@ export default function RegisterScreen() {
                     setName(val);
                     if (errorMessage) setErrorMessage('');
                   }}
+                  autoCorrect={false}
+                  editable={!(submitting || isLoading)}
                 />
               </View>
             </View>
@@ -152,6 +162,8 @@ export default function RegisterScreen() {
                   }}
                   keyboardType="email-address"
                   autoCapitalize="none"
+                  autoCorrect={false}
+                  editable={!(submitting || isLoading)}
                 />
               </View>
             </View>
@@ -168,6 +180,7 @@ export default function RegisterScreen() {
                   value={phone}
                   onChangeText={setPhone}
                   keyboardType="phone-pad"
+                  editable={!(submitting || isLoading)}
                 />
               </View>
             </View>
@@ -188,6 +201,8 @@ export default function RegisterScreen() {
                   }}
                   secureTextEntry={!showPassword}
                   autoCapitalize="none"
+                  autoCorrect={false}
+                  editable={!(submitting || isLoading)}
                 />
                 <TouchableOpacity
                   onPress={() => setShowPassword(!showPassword)}
