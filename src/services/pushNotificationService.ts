@@ -1,6 +1,6 @@
-import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getNotificationsModule } from '@/src/utils/safeNotifications';
 import {
   ExpoPushMessage,
   ExpoPushTicket,
@@ -17,19 +17,22 @@ export const DEFAULT_DEMO_PUSH_TOKEN = 'ExponentPushToken[LokalTripDemo_Takdir09
  * Memastikan alert banner, suara, dan badge tetap aktif ditampilkan di layar.
  */
 export function configureForegroundNotificationHandler(): void {
-  try {
-    Notifications.setNotificationHandler({
-      handleNotification: async () => ({
-        shouldShowAlert: true,
-        shouldPlaySound: true,
-        shouldSetBadge: true,
-        shouldShowBanner: true,
-        shouldShowList: true,
-      }),
-    });
-  } catch (error) {
-    console.warn('[NotificationService] Gagal mengatur notification handler:', error);
-  }
+  void getNotificationsModule().then((Notifications) => {
+    if (!Notifications) return;
+    try {
+      Notifications.setNotificationHandler({
+        handleNotification: async () => ({
+          shouldShowAlert: true,
+          shouldPlaySound: true,
+          shouldSetBadge: true,
+          shouldShowBanner: true,
+          shouldShowList: true,
+        }),
+      });
+    } catch (error) {
+      console.warn('[NotificationService] Gagal mengatur notification handler:', error);
+    }
+  });
 }
 
 /**
@@ -128,6 +131,11 @@ export async function triggerLocalNotification(
   body: string,
   data?: Record<string, any>
 ): Promise<string> {
+  const Notifications = await getNotificationsModule();
+  if (!Notifications) {
+    throw new Error('Modul notifikasi native tidak tersedia pada runtime ini.');
+  }
+
   try {
     // Pastikan channel notifikasi Android terdaftar dengan tingkat kepentingan MAX (suara aktif default)
     if (Platform.OS === 'android') {

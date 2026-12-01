@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import * as Notifications from 'expo-notifications';
+import type * as Notifications from 'expo-notifications';
+import { getNotificationsModule } from '@/src/utils/safeNotifications';
 import {
   NotificationDataPayload,
   ResolvedRouteInfo,
@@ -76,37 +77,44 @@ export function useNotificationResponse(): UseNotificationResponseReturn {
 
   useEffect(() => {
     isMountedRef.current = true;
+    let isEffectActive = true;
     void refreshResponseLogs();
 
-    // =======================================================================
-    // MENANGANI KONDISI 1: COLD START (Aplikasi dibuka dari keadaan tertutup)
-    // =======================================================================
-    Notifications.getLastNotificationResponseAsync()
-      .then((response) => {
-        if (!isMountedRef.current || !response) return;
-        const data = response.notification.request.content.data as NotificationDataPayload;
-        const title = response.notification.request.content.title || 'Cold Start Notifikasi';
-        if (data && (data.screen || data.url || data.gemId || data.experienceId || data.productId || data.type)) {
+    void (async () => {
+      const Notifications = await getNotificationsModule();
+      if (!Notifications || !isEffectActive || !isMountedRef.current) return;
+
+      // =======================================================================
+      // MENANGANI KONDISI 1: COLD START (Aplikasi dibuka dari keadaan tertutup)
+      // =======================================================================
+      Notifications.getLastNotificationResponseAsync()
+        .then((response) => {
+          if (!isEffectActive || !isMountedRef.current || !response) return;
+          const data = response.notification.request.content.data as NotificationDataPayload;
+          const title = response.notification.request.content.title || 'Cold Start Notifikasi';
+          if (data && (data.screen || data.url || data.gemId || data.experienceId || data.productId || data.type)) {
+            void processNotificationTap(data, title);
+          }
+        })
+        .catch((err) => {
+          console.warn('[useNotificationResponse] Gagal memeriksa last notification response:', err);
+        });
+
+      // =======================================================================
+      // MENANGANI KONDISI 2 & 3: BACKGROUND & FOREGROUND TAP LISTENER
+      // =======================================================================
+      responseSubscriptionRef.current = Notifications.addNotificationResponseReceivedListener(
+        (response) => {
+          if (!isEffectActive || !isMountedRef.current) return;
+          const data = response.notification.request.content.data as NotificationDataPayload;
+          const title = response.notification.request.content.title || 'Notifikasi Ditekan';
           void processNotificationTap(data, title);
         }
-      })
-      .catch((err) => {
-        console.warn('[useNotificationResponse] Gagal memeriksa last notification response:', err);
-      });
-
-    // =======================================================================
-    // MENANGANI KONDISI 2 & 3: BACKGROUND & FOREGROUND TAP LISTENER
-    // =======================================================================
-    responseSubscriptionRef.current = Notifications.addNotificationResponseReceivedListener(
-      (response) => {
-        if (!isMountedRef.current) return;
-        const data = response.notification.request.content.data as NotificationDataPayload;
-        const title = response.notification.request.content.title || 'Notifikasi Ditekan';
-        void processNotificationTap(data, title);
-      }
-    );
+      );
+    })();
 
     return () => {
+      isEffectActive = false;
       isMountedRef.current = false;
       if (responseSubscriptionRef.current) {
         responseSubscriptionRef.current.remove();

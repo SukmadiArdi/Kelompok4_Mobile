@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import * as Notifications from 'expo-notifications';
+import type * as Notifications from 'expo-notifications';
+import { getNotificationsModule } from '@/src/utils/safeNotifications';
 import {
   ExpoPushTicket,
   ReceivedNotificationItem,
@@ -91,64 +92,75 @@ export function useSendNotification(): UseSendNotificationReturn {
 
   // Inisialisasi awal: load token & riwayat, setup notification handler
   useEffect(() => {
+    let isEffectActive = true;
     configureForegroundNotificationHandler();
 
     // 1. Ambil token tersimpan (dari Task 01 rekan tim atau fallback)
     getStoredPushToken().then((token) => {
+      if (!isEffectActive) return;
       setPushToken(token);
       addLog('idle', `Push Token aktif dimuat: ${token}`, 'info');
     });
 
     // 2. Ambil riwayat notifikasi lokal
     getNotificationHistory().then((savedHistory) => {
+      if (!isEffectActive) return;
       setHistory(savedHistory);
     });
 
-    // 3. Listener Penerimaan Notifikasi saat aplikasi aktif (Foreground)
-    notificationListenerRef.current = Notifications.addNotificationReceivedListener(
-      (notification) => {
-        const receivedItem: ReceivedNotificationItem = {
-          id: notification.request.identifier || `${Date.now()}`,
-          title: notification.request.content.title || 'Notifikasi Baru',
-          body: notification.request.content.body || '',
-          data: notification.request.content.data,
-          timestamp: Date.now(),
-          read: false,
-          source:
-            notification.request.content.data?.source === 'expo-push-server'
-              ? 'expo-push-server'
-              : 'local-simulation',
-        };
+    void (async () => {
+      const Notifications = await getNotificationsModule();
+      if (!Notifications || !isEffectActive) return;
 
-        setCurrentBannerNotification(receivedItem);
-        setPipelineStage('message_displayed');
+      // 3. Listener Penerimaan Notifikasi saat aplikasi aktif (Foreground)
+      notificationListenerRef.current = Notifications.addNotificationReceivedListener(
+        (notification) => {
+          if (!isEffectActive) return;
+          const receivedItem: ReceivedNotificationItem = {
+            id: notification.request.identifier || `${Date.now()}`,
+            title: notification.request.content.title || 'Notifikasi Baru',
+            body: notification.request.content.body || '',
+            data: notification.request.content.data,
+            timestamp: Date.now(),
+            read: false,
+            source:
+              notification.request.content.data?.source === 'expo-push-server'
+                ? 'expo-push-server'
+                : 'local-simulation',
+          };
 
-        saveNotificationToHistory(receivedItem).then((updated) => {
-          setHistory(updated);
-        });
+          setCurrentBannerNotification(receivedItem);
+          setPipelineStage('message_displayed');
 
-        addLog(
-          'device_received',
-          `Notifikasi diterima perangkat: "${receivedItem.title}"`,
-          'success',
-          receivedItem
-        );
-      }
-    );
+          saveNotificationToHistory(receivedItem).then((updated) => {
+            if (isEffectActive) setHistory(updated);
+          });
 
-    // 4. Listener saat pengguna mengetuk / berinteraksi dengan notifikasi
-    responseListenerRef.current = Notifications.addNotificationResponseReceivedListener(
-      (response) => {
-        const notifContent = response.notification.request.content;
-        addLog(
-          'message_displayed',
-          `Pengguna mengetuk notifikasi: "${notifContent.title}"`,
-          'info'
-        );
-      }
-    );
+          addLog(
+            'device_received',
+            `Notifikasi diterima perangkat: "${receivedItem.title}"`,
+            'success',
+            receivedItem
+          );
+        }
+      );
+
+      // 4. Listener saat pengguna mengetuk / berinteraksi dengan notifikasi
+      responseListenerRef.current = Notifications.addNotificationResponseReceivedListener(
+        (response) => {
+          if (!isEffectActive) return;
+          const notifContent = response.notification.request.content;
+          addLog(
+            'message_displayed',
+            `Pengguna mengetuk notifikasi: "${notifContent.title}"`,
+            'info'
+          );
+        }
+      );
+    })();
 
     return () => {
+      isEffectActive = false;
       if (notificationListenerRef.current) {
         notificationListenerRef.current.remove();
         notificationListenerRef.current = null;

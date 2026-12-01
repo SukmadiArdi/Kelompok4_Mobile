@@ -181,19 +181,7 @@ export default function ProfileScreen() {
 
   return (
     <SafeAreaView style={[styles.safeArea, { backgroundColor: themeColors.background }]}>
-      <Header
-        title="Profil Saya"
-        showBack={false}
-        rightAction={
-          <TouchableOpacity
-            style={styles.headerSettingsBtn}
-            onPress={() => router.push('/settings' as any)}
-            activeOpacity={0.8}
-            accessibilityLabel="Buka Pengaturan">
-            <Ionicons name="settings-outline" size={20} color={themeColors.text} />
-          </TouchableOpacity>
-        }
-      />
+      <Header title="Profil Saya" showBack={false} />
 
       <ScrollView
         showsVerticalScrollIndicator={false}
@@ -286,14 +274,6 @@ export default function ProfileScreen() {
                 <Text style={[styles.actionBtnSecondaryText, { color: themeColors.text }]}>
                   Pengaturan
                 </Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.actionBtnSettings}
-                onPress={() => router.push('/settings' as any)}
-                activeOpacity={0.8}>
-                <Ionicons name="settings-outline" size={15} color={Colors.text} />
-                <Text style={styles.actionBtnSecondaryText}>Pengaturan</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -820,16 +800,6 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.background,
   },
-  headerSettingsBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: Colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
   scrollContent: {
     paddingBottom: 30,
   },
@@ -914,18 +884,6 @@ const styles = StyleSheet.create({
   },
   actionBtnSecondary: {
     flex: 1.2,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    backgroundColor: Colors.surface,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    paddingVertical: 10,
-    borderRadius: 12,
-  },
-  actionBtnSettings: {
-    flex: 1.1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
