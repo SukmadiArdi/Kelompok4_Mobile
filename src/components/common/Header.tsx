@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { View, Text, StyleSheet, Pressable, Platform, Image, Modal, ScrollView, TouchableOpacity } from 'react-native';
 import { Ionicons, Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { Colors } from '../../constants/Theme';
+import { useColorScheme } from '@/components/useColorScheme';
+import { Colors, getThemeColors } from '../../constants/Theme';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
 import { DeviceNotificationView } from '../profile/DeviceNotificationView';
@@ -26,34 +27,42 @@ export const Header: React.FC<HeaderProps> = ({
   showProfile = true,
   rightAction,
 }) => {
-  const { cartCount } = useApp();
+  const systemScheme = useColorScheme();
+  const { cartCount, userPreferences } = useApp();
   const { user, isAuthenticated } = useAuth();
   const [isNotificationModalOpen, setIsNotificationModalOpen] = useState(false);
+  const themeColors = getThemeColors(userPreferences.theme, systemScheme);
 
   return (
-    <View style={styles.headerContainer}>
+    <View style={[styles.headerContainer, { backgroundColor: themeColors.background }]}>
       <View style={styles.leftRow}>
         {showBack ? (
           <Pressable
             onPress={() => router.back()}
-            style={({ pressed }) => [styles.iconButton, pressed && styles.buttonPressed]}
+            style={({ pressed }) => [
+              styles.iconButton,
+              { backgroundColor: themeColors.surface, borderColor: themeColors.border },
+              pressed && styles.buttonPressed,
+            ]}
             hitSlop={8}>
-            <Feather name="arrow-left" size={22} color={Colors.text} />
+            <Feather name="arrow-left" size={22} color={themeColors.text} />
           </Pressable>
         ) : (
           <Pressable
             onPress={() => router.push('/modal')}
             style={({ pressed }) => [styles.brandBox, pressed && styles.buttonPressed]}>
-            <View style={styles.logoBadge}>
-              <Ionicons name="compass" size={20} color={Colors.primary} />
+            <View style={[styles.logoBadge, { backgroundColor: themeColors.primaryLight }]}>
+              <Ionicons name="compass" size={20} color={themeColors.primary} />
             </View>
             <View>
-              <Text style={styles.brandName}>
-                Lokal<Text style={styles.brandHighlight}>Trip</Text>
+              <Text style={[styles.brandName, { color: themeColors.text }]}>
+                Lokal<Text style={[styles.brandHighlight, { color: themeColors.primary }]}>Trip</Text>
               </Text>
               <View style={styles.locationPill}>
-                <Ionicons name="location-sharp" size={12} color={Colors.primary} />
-                <Text style={styles.locationText}>Nusantara, Indonesia</Text>
+                <Ionicons name="location-sharp" size={12} color={themeColors.primary} />
+                <Text style={[styles.locationText, { color: themeColors.textSecondary }]}>
+                  Nusantara, Indonesia
+                </Text>
               </View>
             </View>
           </Pressable>
@@ -61,10 +70,14 @@ export const Header: React.FC<HeaderProps> = ({
 
         {title && showBack && (
           <View style={styles.titleWrapper}>
-            <Text style={styles.titleText} numberOfLines={1}>
+            <Text style={[styles.titleText, { color: themeColors.text }]} numberOfLines={1}>
               {title}
             </Text>
-            {subtitle && <Text style={styles.subtitleText}>{subtitle}</Text>}
+            {subtitle && (
+              <Text style={[styles.subtitleText, { color: themeColors.textSecondary }]}>
+                {subtitle}
+              </Text>
+            )}
           </View>
         )}
       </View>
@@ -75,17 +88,25 @@ export const Header: React.FC<HeaderProps> = ({
         {showNotification && (
           <Pressable
             onPress={() => setIsNotificationModalOpen(true)}
-            style={({ pressed }) => [styles.notificationButton, pressed && styles.buttonPressed]}>
-            <Ionicons name="notifications-outline" size={20} color={Colors.text} />
-            <View style={styles.notificationDot} />
+            style={({ pressed }) => [
+              styles.notificationButton,
+              { backgroundColor: themeColors.surface, borderColor: themeColors.border },
+              pressed && styles.buttonPressed,
+            ]}>
+            <Ionicons name="notifications-outline" size={20} color={themeColors.text} />
+            <View style={[styles.notificationDot, { backgroundColor: themeColors.primary }]} />
           </Pressable>
         )}
 
         {showCart && (
           <Pressable
             onPress={() => router.push('/cart')}
-            style={({ pressed }) => [styles.cartButton, pressed && styles.buttonPressed]}>
-            <Feather name="shopping-bag" size={20} color={Colors.text} />
+            style={({ pressed }) => [
+              styles.cartButton,
+              { backgroundColor: themeColors.surface, borderColor: themeColors.border },
+              pressed && styles.buttonPressed,
+            ]}>
+            <Feather name="shopping-bag" size={20} color={themeColors.text} />
             {cartCount > 0 && (
               <View style={styles.cartBadge}>
                 <Text style={styles.cartBadgeText}>{cartCount}</Text>
@@ -102,7 +123,11 @@ export const Header: React.FC<HeaderProps> = ({
                 router.push('/auth/login' as any);
               }
             }}
-            style={({ pressed }) => [styles.profileButton, pressed && styles.buttonPressed]}>
+            style={({ pressed }) => [
+              styles.profileButton,
+              { backgroundColor: themeColors.surface, borderColor: themeColors.border },
+              pressed && styles.buttonPressed,
+            ]}>
             {isAuthenticated && user?.avatar ? (
               <Image source={{ uri: user.avatar }} style={styles.profileAvatarImg} />
             ) : (

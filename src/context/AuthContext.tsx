@@ -32,9 +32,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       try {
         // Cek sesi aktif Supabase atau fallback SecureStore
         let token: string | null = null;
+        let supabaseSessionUser: any = null;
         try {
           const { data } = await supabase.auth.getSession();
           token = data.session?.access_token || null;
+          supabaseSessionUser = data.session?.user || null;
         } catch {
           // Abaikan jika offline / dev
         }
@@ -43,7 +45,30 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           token = await SecureStore.getItemAsync('access_token').catch(() => null);
         }
 
-        const savedUser = await authService.getCurrentUser();
+        let savedUser = await authService.getCurrentUser();
+        if (!savedUser && supabaseSessionUser) {
+          savedUser = {
+            id: supabaseSessionUser.id,
+            name:
+              supabaseSessionUser.user_metadata?.name ||
+              supabaseSessionUser.user_metadata?.full_name ||
+              (supabaseSessionUser.email ? supabaseSessionUser.email.split('@')[0] : 'Penjelajah'),
+            email: supabaseSessionUser.email || '',
+            phone: supabaseSessionUser.user_metadata?.phone || '',
+            bio: supabaseSessionUser.user_metadata?.bio || '',
+            avatar:
+              supabaseSessionUser.user_metadata?.avatar_url ||
+              'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=200&auto=format&fit=crop&q=80',
+            badge: 'Penjelajah Nusantara',
+            role: 'traveler',
+            createdAt:
+              supabaseSessionUser.created_at?.split('T')[0] ||
+              new Date().toISOString().split('T')[0],
+            provider: 'supabase',
+          };
+          await authService.updateProfile(savedUser.id, savedUser).catch(() => {});
+        }
+
         if (isMounted) {
           if (token && savedUser) {
             setUser(savedUser);
@@ -80,7 +105,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (!isMounted) return;
         console.log(`[Supabase Auth Event] ${event}`, session?.user?.id || 'No active session');
 
-        if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED') {
+        if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') {
           if (session?.access_token) {
             await SecureStore.setItemAsync('access_token', session.access_token).catch(() => {});
           }

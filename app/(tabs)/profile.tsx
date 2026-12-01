@@ -15,7 +15,8 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons, Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { Colors } from '@/src/constants/Theme';
+import { useColorScheme } from '@/components/useColorScheme';
+import { Colors, getThemeColors } from '@/src/constants/Theme';
 import { useApp } from '@/src/context/AppContext';
 import { useAuth } from '@/src/context/AuthContext';
 import { Header } from '@/src/components/common/Header';
@@ -28,8 +29,10 @@ import { hybridStorageService } from '@/src/services/hybridStorageService';
 import { ImageSourcePickerModal } from '@/src/components/common/ImageSourcePickerModal';
 
 export default function ProfileScreen() {
-  const { bookings, gems, savedGemIds, isOnline } = useApp();
+  const systemScheme = useColorScheme();
+  const { bookings, gems, savedGemIds, isOnline, userPreferences } = useApp();
   const { user, isAuthenticated, logout, loginDemo, updateProfile } = useAuth();
+  const themeColors = getThemeColors(userPreferences.theme, systemScheme);
 
   const [activeTab, setActiveTab] = useState<'bookings' | 'saved' | 'storage' | 'cloud' | 'notifications'>('bookings');
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -166,7 +169,7 @@ export default function ProfileScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: themeColors.background }]}>
       <Header title="Profil Saya" showBack={false} />
 
       <ScrollView
@@ -176,7 +179,11 @@ export default function ProfileScreen() {
         {/* State 1: Authenticated User */}
         {isAuthenticated && user ? (
           <>
-            <View style={styles.userCard}>
+            <View
+              style={[
+                styles.userCard,
+                { backgroundColor: themeColors.surface, borderColor: themeColors.border },
+              ]}>
               <View style={styles.avatarWrapper}>
                 <Image
                   source={{
@@ -203,16 +210,16 @@ export default function ProfileScreen() {
               </View>
               <View style={styles.userInfo}>
                 <View style={styles.userNameRow}>
-                  <Text style={styles.userName} numberOfLines={1}>
+                  <Text style={[styles.userName, { color: themeColors.text }]} numberOfLines={1}>
                     {user.name}
                   </Text>
-                  <MaterialCommunityIcons name="shield-check" size={16} color={Colors.primary} />
+                  <MaterialCommunityIcons name="shield-check" size={16} color={themeColors.primary} />
                 </View>
-                <Text style={styles.userEmail} numberOfLines={1}>
+                <Text style={[styles.userEmail, { color: themeColors.textSecondary }]} numberOfLines={1}>
                   {user.email}
                 </Text>
                 {user.phone ? (
-                  <Text style={styles.userPhone} numberOfLines={1}>
+                  <Text style={[styles.userPhone, { color: themeColors.textSecondary }]} numberOfLines={1}>
                     {user.phone}
                   </Text>
                 ) : null}
@@ -225,14 +232,32 @@ export default function ProfileScreen() {
               </View>
             </View>
 
-            {/* User Action Buttons (Edit Profile & Logout) */}
+            {/* User Action Buttons (Edit Profile, Pengaturan & Logout) */}
             <View style={styles.userActionsRow}>
               <TouchableOpacity
-                style={styles.actionBtnSecondary}
+                style={[
+                  styles.actionBtnSecondary,
+                  { backgroundColor: themeColors.surface, borderColor: themeColors.border },
+                ]}
                 onPress={handleOpenEdit}
                 activeOpacity={0.8}>
-                <Feather name="edit-3" size={15} color={Colors.text} />
-                <Text style={styles.actionBtnSecondaryText}>Edit Profil</Text>
+                <Feather name="edit-3" size={15} color={themeColors.text} />
+                <Text style={[styles.actionBtnSecondaryText, { color: themeColors.text }]}>
+                  Edit Profil
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[
+                  styles.actionBtnSecondary,
+                  { backgroundColor: themeColors.surface, borderColor: themeColors.border },
+                ]}
+                onPress={() => router.push('/settings' as any)}
+                activeOpacity={0.8}>
+                <Ionicons name="settings-outline" size={15} color={themeColors.primary} />
+                <Text style={[styles.actionBtnSecondaryText, { color: themeColors.text }]}>
+                  Pengaturan
+                </Text>
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -245,20 +270,24 @@ export default function ProfileScreen() {
             </View>
 
             {/* User Stats Row */}
-            <View style={styles.statsCard}>
+            <View
+              style={[
+                styles.statsCard,
+                { backgroundColor: themeColors.surface, borderColor: themeColors.border },
+              ]}>
               <View style={styles.statCol}>
-                <Text style={styles.statVal}>{bookings.length}</Text>
-                <Text style={styles.statLbl}>Booking Aktif</Text>
+                <Text style={[styles.statVal, { color: themeColors.text }]}>{bookings.length}</Text>
+                <Text style={[styles.statLbl, { color: themeColors.textSecondary }]}>Booking Aktif</Text>
               </View>
-              <View style={styles.statDivider} />
+              <View style={[styles.statDivider, { backgroundColor: themeColors.border }]} />
               <View style={styles.statCol}>
-                <Text style={styles.statVal}>{savedGemIds.length}</Text>
-                <Text style={styles.statLbl}>Gems Disimpan</Text>
+                <Text style={[styles.statVal, { color: themeColors.text }]}>{savedGemIds.length}</Text>
+                <Text style={[styles.statLbl, { color: themeColors.textSecondary }]}>Gems Disimpan</Text>
               </View>
-              <View style={styles.statDivider} />
+              <View style={[styles.statDivider, { backgroundColor: themeColors.border }]} />
               <View style={styles.statCol}>
-                <Text style={styles.statVal}>{user.provider === 'supabase' || user.provider === 'firebase' ? 'Cloud' : 'Lokal'}</Text>
-                <Text style={styles.statLbl}>Sesi Auth</Text>
+                <Text style={[styles.statVal, { color: themeColors.text }]}>{user.provider === 'supabase' || user.provider === 'firebase' ? 'Cloud' : 'Lokal'}</Text>
+                <Text style={[styles.statLbl, { color: themeColors.textSecondary }]}>Sesi Auth</Text>
               </View>
             </View>
           </>

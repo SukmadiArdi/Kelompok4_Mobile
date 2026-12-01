@@ -135,7 +135,7 @@ export async function triggerLocalNotification(
         await Notifications.setNotificationChannelAsync('default', {
           name: 'PresidentKu & LokalTrip Notifications',
           description: 'Saluran notifikasi pengumuman, booking, dan rekomendasi budaya',
-          importance: Notifications.AndroidImportance.MAX,
+          importance: 7, // AndroidImportance.MAX
           vibrationPattern: [0, 250, 250, 250],
           lightColor: '#FF6B00',
           enableLights: true,
@@ -153,7 +153,7 @@ export async function triggerLocalNotification(
         body,
         data: data || { triggeredLocally: true, timestamp: Date.now() },
         sound: true,
-        priority: Notifications.AndroidNotificationPriority.MAX,
+        priority: 'max', // AndroidNotificationPriority.MAX
       },
       trigger: null, // null = tampilkan detik ini juga (instan)
     });

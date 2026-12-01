@@ -1,4 +1,5 @@
-import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { AppState, AppStateStatus } from 'react-native';
 import {
   Experience,
   HiddenGem,
@@ -26,6 +27,12 @@ import { fetchAllAppDataApi } from '../services/apiService';
 import * as Network from 'expo-network';
 import { networkService } from '../services/networkService';
 
+export interface LifecycleLogEntry {
+  state: AppStateStatus;
+  timestamp: string;
+  action: string;
+}
+
 interface AppContextType {
   experiences: Experience[];
   gems: HiddenGem[];
@@ -39,6 +46,10 @@ interface AppContextType {
   isStorageLoaded: boolean;
   userPreferences: UserPreferences;
   updateUserPreferences: (prefs: Partial<UserPreferences>) => Promise<void>;
+
+  // App Lifecycle state (Sprint 10 - Task 03)
+  appState: AppStateStatus;
+  lifecycleLogs: LifecycleLogEntry[];
   
   // Secure Storage State
   userSession: SecureUserSession | null;
@@ -117,6 +128,44 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     secure: Record<string, string | null>;
   }>({ local: {}, secure: {} });
 
+  // App Lifecycle state (Sprint 10 - Task 03)
+  const initialAppState = (AppState.currentState || 'active') as AppStateStatus;
+  const [appState, setAppState] = useState<AppStateStatus>(initialAppState);
+  const [lifecycleLogs, setLifecycleLogs] = useState<LifecycleLogEntry[]>([
+    {
+      state: initialAppState,
+      timestamp: new Date().toLocaleTimeString('id-ID'),
+      action: 'Aplikasi diinisialisasi (Hydration dimulai)',
+    },
+  ]);
+
+  const appStateRef = useRef<AppStateStatus>(initialAppState);
+  const cartRef = useRef<CartItem[]>(cart);
+  const bookingsRef = useRef<Booking[]>(bookings);
+  const savedGemIdsRef = useRef<string[]>(savedGemIds);
+  const favoriteProductIdsRef = useRef<string[]>(favoriteProductIds);
+  const userPreferencesRef = useRef<UserPreferences>(userPreferences);
+
+  useEffect(() => {
+    cartRef.current = cart;
+  }, [cart]);
+
+  useEffect(() => {
+    bookingsRef.current = bookings;
+  }, [bookings]);
+
+  useEffect(() => {
+    savedGemIdsRef.current = savedGemIds;
+  }, [savedGemIds]);
+
+  useEffect(() => {
+    favoriteProductIdsRef.current = favoriteProductIds;
+  }, [favoriteProductIds]);
+
+  useEffect(() => {
+    userPreferencesRef.current = userPreferences;
+  }, [userPreferences]);
+
   // 1. Initial Storage Load from Local Storage & Secure Storage
   useEffect(() => {
     const loadStoredAppData = async () => {
@@ -147,12 +196,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           LOCAL_STORAGE_KEYS.USER_PREFERENCES,
           DEFAULT_PREFERENCES
         );
+        const hydratedPrefs: UserPreferences = {
+          ...DEFAULT_PREFERENCES,
+          ...(storedPrefs || {}),
+        };
 
         setCart(storedCart);
         setBookings(storedBookings);
         setSavedGemIds(storedSavedGems);
         setFavoriteProductIds(storedFavorites);
-        setUserPreferences(storedPrefs);
+        setUserPreferences(hydratedPrefs);
 
         // Secure Storage Loads
         const session = await SecureStorage.getUserSession();
@@ -476,16 +529,64 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [refreshStorageSnapshot]
   );
 
-  // 6. User Preferences Manager
+  // 6. User Preferences Manager (Task 02 - Persistent AsyncStorage)
   const updateUserPreferences = useCallback(
     async (prefs: Partial<UserPreferences>) => {
-      const updated = { ...userPreferences, ...prefs };
+      const updated: UserPreferences = { ...userPreferencesRef.current, ...prefs };
+      userPreferencesRef.current = updated;
       setUserPreferences(updated);
       await LocalStorage.setItem(LOCAL_STORAGE_KEYS.USER_PREFERENCES, updated);
       await refreshStorageSnapshot();
     },
-    [userPreferences, refreshStorageSnapshot]
+    [refreshStorageSnapshot]
   );
+
+  // 6b. App Lifecycle Listener (Sprint 10 - Task 03: AppState)
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (nextAppState: AppStateStatus) => {
+      const prevState = appStateRef.current;
+      appStateRef.current = nextAppState;
+      setAppState(nextAppState);
+
+      const timeStr = new Date().toLocaleTimeString('id-ID');
+
+      if (nextAppState === 'background' || nextAppState === 'inactive') {
+        // Amankan state & preferensi penting ke AsyncStorage sebelum aplikasi dijeda/masuk background
+        void Promise.all([
+          LocalStorage.setItem(LOCAL_STORAGE_KEYS.USER_PREFERENCES, userPreferencesRef.current),
+          LocalStorage.setItem(LOCAL_STORAGE_KEYS.CART, cartRef.current),
+          LocalStorage.setItem(LOCAL_STORAGE_KEYS.BOOKINGS, bookingsRef.current),
+          LocalStorage.setItem(LOCAL_STORAGE_KEYS.SAVED_GEMS, savedGemIdsRef.current),
+          LocalStorage.setItem(LOCAL_STORAGE_KEYS.FAVORITE_PRODUCTS, favoriteProductIdsRef.current),
+        ]).catch((err) => {
+          console.warn('[AppState] Gagal menyimpan state saat transisi ke background:', err);
+        });
+
+        const actionLabel =
+          nextAppState === 'background'
+            ? 'Masuk background — state & preferensi diamankan ke AsyncStorage'
+            : 'Status inactive (interupsi sementara) — state diamankan';
+        console.log(`[AppState] ${prevState} -> ${nextAppState}: ${actionLabel}`);
+        setLifecycleLogs((prev) => [{ state: nextAppState, timestamp: timeStr, action: actionLabel }, ...prev].slice(0, 8));
+      } else if (nextAppState === 'active') {
+        const cameFromBackground = prevState === 'background' || prevState === 'inactive';
+        const actionLabel = cameFromBackground
+          ? `Kembali ke foreground (${prevState} -> active) — UI & state konsisten`
+          : 'Aplikasi aktif di foreground';
+        console.log(`[AppState] ${prevState} -> active: ${actionLabel}`);
+        setLifecycleLogs((prev) => [{ state: nextAppState, timestamp: timeStr, action: actionLabel }, ...prev].slice(0, 8));
+
+        if (cameFromBackground) {
+          void refreshStorageSnapshot();
+        }
+      }
+    });
+
+    // Wajib membersihkan listener saat unmount agar tidak terjadi memory leak / listener ganda
+    return () => {
+      subscription.remove();
+    };
+  }, [refreshStorageSnapshot]);
 
   // 7. Secure Storage Operations
   const handleSaveUserSession = useCallback(
@@ -624,6 +725,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       isStorageLoaded,
       userPreferences,
       updateUserPreferences,
+      appState,
+      lifecycleLogs,
       userSession,
       securityPin,
       saveUserSession: handleSaveUserSession,
@@ -667,6 +770,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       isStorageLoaded,
       userPreferences,
       updateUserPreferences,
+      appState,
+      lifecycleLogs,
       userSession,
       securityPin,
       handleSaveUserSession,

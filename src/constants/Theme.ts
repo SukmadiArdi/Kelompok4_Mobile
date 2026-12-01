@@ -33,6 +33,57 @@ export const Colors = {
   shadowMedium: 'rgba(30, 41, 59, 0.14)',
 };
 
+export const DarkColors: typeof Colors = {
+  primary: '#F06A4E',
+  primaryDark: '#D95338',
+  primaryLight: '#3B1F1A',
+  secondary: '#10B981',
+  secondaryLight: '#132E25',
+  accent: '#FBBF24',
+  accentLight: '#362B12',
+  ocean: '#38BDF8',
+  oceanLight: '#122C3D',
+  earth: '#FDBA74',
+  earthLight: '#331F19',
+
+  background: '#0F172A',
+  surface: '#1E293B',
+  surfaceSubtle: '#283548',
+  border: '#334155',
+  borderLight: '#1E293B',
+
+  text: '#F8FAFC',
+  textSecondary: '#94A3B8',
+  textMuted: '#64748B',
+  textInverse: '#0F172A',
+
+  success: '#34D399',
+  successLight: '#123328',
+  warning: '#FBBF24',
+  warningLight: '#362B12',
+  danger: '#F87171',
+  dangerLight: '#3B181A',
+
+  shadow: 'rgba(0, 0, 0, 0.35)',
+  shadowMedium: 'rgba(0, 0, 0, 0.5)',
+};
+
+export function isDarkTheme(
+  themePref: 'light' | 'dark' | 'system',
+  systemScheme?: 'light' | 'dark' | null
+): boolean {
+  if (themePref === 'dark') return true;
+  if (themePref === 'light') return false;
+  return systemScheme === 'dark';
+}
+
+export function getThemeColors(
+  themePref: 'light' | 'dark' | 'system',
+  systemScheme?: 'light' | 'dark' | null
+): typeof Colors {
+  return isDarkTheme(themePref, systemScheme) ? DarkColors : Colors;
+}
+
 export const Typography = {
   sizes: {
     xs: 11,

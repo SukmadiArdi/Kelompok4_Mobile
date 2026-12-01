@@ -6,9 +6,9 @@ import { StatusBar } from 'expo-status-bar';
 import 'react-native-reanimated';
 
 import { useColorScheme } from '@/components/useColorScheme';
-import { AppProvider } from '@/src/context/AppContext';
+import { AppProvider, useApp } from '@/src/context/AppContext';
 import { AuthProvider, useAuth } from '@/src/context/AuthContext';
-import { Colors } from '@/src/constants/Theme';
+import { getThemeColors, isDarkTheme } from '@/src/constants/Theme';
 import { useNotificationResponse } from '@/hooks/useNotificationResponse';
 import { configureForegroundNotificationHandler } from '@/src/services/pushNotificationService';
 
@@ -41,10 +41,14 @@ export default function RootLayout() {
 }
 
 function RootLayoutNav({ fontsLoaded }: { fontsLoaded: boolean }) {
-  const colorScheme = useColorScheme();
+  const systemColorScheme = useColorScheme();
+  const { userPreferences } = useApp();
   const { isAuthenticated, isLoading } = useAuth();
   const segments = useSegments();
   const router = useRouter();
+
+  const darkMode = isDarkTheme(userPreferences.theme, systemColorScheme);
+  const themeColors = getThemeColors(userPreferences.theme, systemColorScheme);
 
   // [WEEK 11 - TASK 03: GLOBAL NOTIFICATION TAP & DEEP LINK LISTENER]
   useNotificationResponse();
@@ -84,12 +88,12 @@ function RootLayoutNav({ fontsLoaded }: { fontsLoaded: boolean }) {
   }
 
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <StatusBar style="dark" />
+    <ThemeProvider value={darkMode ? DarkTheme : DefaultTheme}>
+      <StatusBar style={darkMode ? 'light' : 'dark'} />
       <Stack
         screenOptions={{
           headerShown: false,
-          contentStyle: { backgroundColor: Colors.background },
+          contentStyle: { backgroundColor: themeColors.background },
         }}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen
@@ -173,6 +177,13 @@ function RootLayoutNav({ fontsLoaded }: { fontsLoaded: boolean }) {
         />
         <Stack.Screen
           name="notifications"
+          options={{
+            headerShown: false,
+            animation: 'slide_from_right',
+          }}
+        />
+        <Stack.Screen
+          name="settings"
           options={{
             headerShown: false,
             animation: 'slide_from_right',

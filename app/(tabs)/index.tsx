@@ -11,8 +11,10 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons, Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { Colors } from '@/src/constants/Theme';
+import { useColorScheme } from '@/components/useColorScheme';
+import { Colors, getThemeColors, isDarkTheme } from '@/src/constants/Theme';
 import { useApp } from '@/src/context/AppContext';
+import { useAuth } from '@/src/context/AuthContext';
 import { Header } from '@/src/components/common/Header';
 import { SearchBar } from '@/src/components/common/SearchBar';
 import { ExperienceCard } from '@/src/components/experiences/ExperienceCard';
@@ -42,6 +44,8 @@ interface QuickStatItem {
 }
 
 export default function HomeScreen() {
+  const systemScheme = useColorScheme();
+  const { user } = useAuth();
   const {
     experiences,
     gems,
@@ -51,7 +55,11 @@ export default function HomeScreen() {
     isOnline,
     apiError,
     refreshApiData,
+    userPreferences,
   } = useApp();
+
+  const themeColors = getThemeColors(userPreferences.theme, systemScheme);
+  const darkMode = isDarkTheme(userPreferences.theme, systemScheme);
 
   const [search, setSearch] = useState('');
   const [selectedExpForBooking, setSelectedExpForBooking] = useState<Experience | null>(null);
@@ -112,7 +120,7 @@ export default function HomeScreen() {
   );
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: themeColors.background }]}>
       <Header />
       
       <ScrollView
@@ -121,11 +129,34 @@ export default function HomeScreen() {
           <RefreshControl
             refreshing={isLoading}
             onRefresh={handleRefresh}
-            colors={[Colors.primary]}
-            tintColor={Colors.primary}
+            colors={[themeColors.primary]}
+            tintColor={themeColors.primary}
           />
         }
         contentContainerStyle={styles.scrollContainer}>
+        {/* Sapaan Pengguna Global State & Akses Pengaturan */}
+        <Pressable
+          onPress={() => router.push('/settings' as any)}
+          style={[
+            styles.greetingBar,
+            {
+              backgroundColor: themeColors.surface,
+              borderColor: themeColors.border,
+            },
+          ]}>
+          <View style={styles.greetingTextWrap}>
+            <Text style={[styles.greetingTitle, { color: themeColors.text }]} numberOfLines={1}>
+              Halo, {user?.name || 'Penjelajah Nusantara'}
+            </Text>
+            <Text style={[styles.greetingSub, { color: themeColors.textSecondary }]}>
+              Tema: {darkMode ? 'Gelap' : 'Terang'} • Ketuk untuk Pengaturan
+            </Text>
+          </View>
+          <View style={[styles.settingsIconChip, { backgroundColor: themeColors.primaryLight }]}>
+            <Ionicons name="settings-outline" size={18} color={themeColors.primary} />
+          </View>
+        </Pressable>
+
         {/* Hero Banner */}
         <View style={styles.heroCard}>
           <View style={styles.heroTextContent}>
@@ -401,6 +432,36 @@ const styles = StyleSheet.create({
   },
   scrollContainer: {
     paddingBottom: 36,
+  },
+  greetingBar: {
+    marginHorizontal: 20,
+    marginBottom: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: 16,
+    borderWidth: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  greetingTextWrap: {
+    flex: 1,
+  },
+  greetingTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  greetingSub: {
+    fontSize: 12,
+    marginTop: 2,
+  },
+  settingsIconChip: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   heroCard: {
     marginHorizontal: 20,

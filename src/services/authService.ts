@@ -489,6 +489,26 @@ class AuthService {
 
       await this.persistUserSession(updated);
 
+      // Sinkronkan ke Supabase Auth metadata jika terkonfigurasi & ada sesi aktif
+      if (isSupabaseConfigured()) {
+        try {
+          const { data: sessionData } = await supabase.auth.getSession();
+          if (sessionData?.session) {
+            await supabase.auth.updateUser({
+              data: {
+                name: updated.name,
+                full_name: updated.name,
+                phone: updated.phone || '',
+                bio: updated.bio || '',
+                avatar_url: updated.avatar || '',
+              },
+            });
+          }
+        } catch (sbErr) {
+          console.warn('Supabase updateUser metadata warning:', sbErr);
+        }
+      }
+
       // Sinkronkan ke local DB jika akun lokal
       const users = await getStoredUsers();
       const idx = users.findIndex((u) => u.id === userId);
@@ -496,7 +516,7 @@ class AuthService {
         users[idx] = { ...users[idx], ...updates };
         await saveStoredUsers(users);
       } else {
-        users.push({ ...updated, passwordHash: 'password123' });
+        users.push({ ...updated, passwordHash: hashPassword('password123') });
         await saveStoredUsers(users);
       }
 
