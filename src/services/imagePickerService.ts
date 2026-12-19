@@ -3,6 +3,7 @@ import { Alert } from 'react-native';
 
 export interface ImagePickerResult {
   canceled: boolean;
+  errorMessage?: string;
   uri?: string;
   base64?: string;
   width?: number;
@@ -75,16 +76,7 @@ class ImagePickerService {
    */
   async pickImageFromGallery(options: CustomPickerOptions = {}): Promise<ImagePickerResult> {
     try {
-      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!permission.granted) {
-        Alert.alert(
-          'Izin Galeri Dibutuhkan',
-          'LokalTrip membutuhkan izin akses galeri foto untuk memilih gambar.',
-          [{ text: 'Mengerti' }]
-        );
-        return { canceled: true };
-      }
-
+      // Pemilih sistem memberi akses hanya ke foto yang dipilih pengguna.
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
         allowsEditing: options.allowsEditing ?? true,
@@ -109,8 +101,9 @@ class ImagePickerService {
       };
     } catch (err: any) {
       console.error('[ImagePickerService] Error saat memilih foto galeri:', err);
-      Alert.alert('Gagal Membuka Galeri', 'Terjadi kesalahan saat mengakses galeri perangkat.');
-      return { canceled: true };
+      const errorMessage = 'Galeri gagal dibuka. Coba pilih foto lagi.';
+      Alert.alert('Gagal Membuka Galeri', errorMessage);
+      return { canceled: true, errorMessage };
     }
   }
 }

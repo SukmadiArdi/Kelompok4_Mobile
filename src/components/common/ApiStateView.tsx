@@ -31,7 +31,7 @@ interface ErrorViewProps {
 
 export const ErrorView: React.FC<ErrorViewProps> = ({
   title = 'Gagal Memuat Data',
-  message = 'Terjadi gangguan saat mengambil data dari REST API. Silakan coba lagi.',
+  message = 'Data belum bisa dimuat. Silakan coba lagi.',
   onRetry,
 }) => (
   <View style={styles.cardContainer}>
@@ -77,7 +77,7 @@ export const OfflineView: React.FC<OfflineViewProps> = ({
           pressed && styles.btnPressed,
         ]}>
         <Ionicons name="refresh" size={15} color="#FFF" />
-        <Text style={styles.retryBtnText}>Coba Lagi (Request Ulang)</Text>
+        <Text style={styles.retryBtnText}>Coba Lagi</Text>
       </Pressable>
     )}
   </View>
@@ -126,7 +126,7 @@ export const ApiStatusBar: React.FC<ApiStatusBarProps> = ({
   onRefresh,
   syncMessage = 'Menyinkronkan data dengan server...',
   onlineText = 'Terhubung • Data Tersinkronisasi',
-  offlineText = 'Mode Offline / Fallback Data Model',
+  offlineText = 'Mode offline',
 }) => {
   if (isSyncing) {
     return (

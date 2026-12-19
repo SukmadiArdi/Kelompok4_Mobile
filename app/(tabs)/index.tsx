@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -25,10 +25,10 @@ import {
   LoadingView,
   ErrorView,
   EmptyView,
-  ApiStatusBar,
 } from '@/src/components/common/ApiStateView';
 import { DestinationWeatherCard } from '@/src/components/weather/DestinationWeatherCard';
-import { NUSANTARA_WEATHER_DESTINATIONS } from '@/src/services/weatherService';
+import { getWeatherDestinations } from '@/src/services/weatherService';
+import { useTabBarBottomOffset } from '@/src/components/navigation/CustomTabBar';
 import { Experience } from '@/src/types';
 import { externalStyles } from '@/src/constants/styles';
 
@@ -50,16 +50,16 @@ export default function HomeScreen() {
     gems,
     products,
     isLoading,
-    isSyncing,
-    isOnline,
     apiError,
     refreshApiData,
     userPreferences,
   } = useApp();
   const { user, isAuthenticated } = useAuth();
+  const weatherDestinations = useMemo(() => getWeatherDestinations(gems), [gems]);
 
   const themeColors = getThemeColors(userPreferences.theme, systemScheme);
   const darkMode = isDarkTheme(userPreferences.theme, systemScheme);
+  const tabBarOffset = useTabBarBottomOffset();
 
   const [search, setSearch] = useState('');
   const [selectedExpForBooking, setSelectedExpForBooking] = useState<Experience | null>(null);
@@ -103,27 +103,48 @@ export default function HomeScreen() {
     );
   };
 
-  // Filter based on search query
-  const filteredExperiences = (experiences || []).filter((e) =>
-    (e?.title || '').toLowerCase().includes(search.toLowerCase()) ||
-    (e?.location || '').toLowerCase().includes(search.toLowerCase())
-  );
+  // Filter based on trimmed search query across key fields
+  const searchQuery = search.trim().toLowerCase();
 
-  const filteredGems = (gems || []).filter((g) =>
-    (g?.name || '').toLowerCase().includes(search.toLowerCase()) ||
-    (g?.location || '').toLowerCase().includes(search.toLowerCase())
-  );
+  const filteredExperiences = (experiences || []).filter((e) => {
+    if (!e) return false;
+    if (!searchQuery) return true;
+    const fields = [e.title, e.location, e.city, e.province, e.category, e.guide?.name];
+    return fields.some((field) => (field || '').toLowerCase().includes(searchQuery));
+  });
 
-  const filteredProducts = (products || []).filter((p) =>
-    (p?.name || '').toLowerCase().includes(search.toLowerCase()) ||
-    (p?.artisan?.name || '').toLowerCase().includes(search.toLowerCase())
-  );
+  const filteredGems = (gems || []).filter((g) => {
+    if (!g) return false;
+    if (!searchQuery) return true;
+    const fields = [g.name, g.location, g.city, g.province, g.category];
+    return fields.some((field) => (field || '').toLowerCase().includes(searchQuery));
+  });
+
+  const filteredProducts = (products || []).filter((p) => {
+    if (!p) return false;
+    if (!searchQuery) return true;
+    const fields = [
+      p.name,
+      p.category,
+      p.artisan?.name,
+      p.artisan?.village,
+      p.artisan?.city,
+      p.artisan?.province,
+    ];
+    return fields.some((field) => (field || '').toLowerCase().includes(searchQuery));
+  });
+
+  const totalSearchMatches =
+    filteredExperiences.length + filteredGems.length + filteredProducts.length;
 
   return (
-    <SafeAreaView style={[styles.safeArea, { backgroundColor: themeColors.background }]}>
-      <Header />
+    <SafeAreaView
+      edges={['top']}
+      style={[styles.safeArea, { backgroundColor: themeColors.background }]}>
+      <Header showProfile={false} />
       
       <ScrollView
+        keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
@@ -133,7 +154,10 @@ export default function HomeScreen() {
             tintColor={themeColors.primary}
           />
         }
-        contentContainerStyle={styles.scrollContainer}>
+        contentContainerStyle={[
+          styles.scrollContainer,
+          { paddingBottom: tabBarOffset + 24 },
+        ]}>
         {/* Global User State Sync Card (Home <-> Profile <-> Settings) */}
         <View
           style={[
@@ -142,7 +166,8 @@ export default function HomeScreen() {
           ]}>
           <Pressable
             onPress={() => router.push('/(tabs)/profile')}
-            style={({ pressed }) => [styles.userSyncMain, pressed && { opacity: 0.8 }]}>
+            style={({ pressed }) => [styles.userSyncMain, pressed && { opacity: 0.8 }]}
+            accessibilityLabel="Buka Profil Saya">
             {isAuthenticated && user?.avatar ? (
               <Image source={{ uri: user.avatar }} style={styles.userSyncAvatar} />
             ) : (
@@ -179,18 +204,11 @@ export default function HomeScreen() {
                   : 'Ketuk untuk masuk atau kelola profil'}
               </Text>
             </View>
-          </Pressable>
-
-          <Pressable
-            onPress={() => router.push('/settings' as any)}
-            style={({ pressed }) => [
-              styles.userSyncSettingsBtn,
-              { backgroundColor: themeColors.surfaceSubtle, borderColor: themeColors.border },
-              pressed && styles.cardPressed,
-            ]}
-            accessibilityLabel="Buka Pengaturan"
-            hitSlop={6}>
-            <Ionicons name="settings-outline" size={19} color={themeColors.text} />
+            <Ionicons
+              name="chevron-forward"
+              size={18}
+              color={themeColors.textMuted}
+            />
           </Pressable>
         </View>
 
@@ -218,26 +236,32 @@ export default function HomeScreen() {
           />
         </View>
 
-        {/* REST API Status Banner */}
-        <ApiStatusBar
-          isLive={isOnline}
-          isSyncing={isSyncing}
-          onRefresh={handleRefresh}
-        />
-
-        {/* Search Bar */}
+        {/* Search Bar (pencarian cepat lintas-katalog tanpa tombol filter duplikat) */}
         <View style={styles.searchWrapper}>
           <SearchBar
             value={search}
             onChangeText={setSearch}
             placeholder="Cari kelas batik, air terjun rahasia, tenun..."
+            showFilter={false}
           />
+          {searchQuery.length > 0 && (
+            <View style={styles.searchSummaryRow}>
+              <Text style={styles.searchSummaryText}>
+                Ditemukan{' '}
+                <Text style={styles.searchSummaryCount}>{totalSearchMatches}</Text> hasil
+                untuk &ldquo;{search.trim()}&rdquo;
+              </Text>
+              <Pressable onPress={() => setSearch('')} hitSlop={8}>
+                <Text style={styles.searchClearLink}>Hapus</Text>
+              </Pressable>
+            </View>
+          )}
         </View>
 
         {/* API Error Feedback Banner if initial load failed */}
         {apiError && experiences.length === 0 && gems.length === 0 && products.length === 0 && (
           <ErrorView
-            title="Gagal Sinkronisasi REST API"
+            title="Data belum bisa diperbarui"
             message={apiError}
             onRetry={handleRefresh}
           />
@@ -328,7 +352,7 @@ export default function HomeScreen() {
         </View>
 
         {/* Live Weather Widget (Modul 3: External API + Interface + Promise/Async) */}
-        <DestinationWeatherCard destinations={NUSANTARA_WEATHER_DESTINATIONS} />
+        <DestinationWeatherCard destinations={weatherDestinations} />
 
         {/* Section 1: Booking Experience Highlights */}
         <View style={styles.sectionContainer}>
@@ -347,11 +371,20 @@ export default function HomeScreen() {
           {isLoading && experiences.length === 0 ? (
             <LoadingView message="Memuat pengalaman budaya..." />
           ) : filteredExperiences.length === 0 ? (
-            <EmptyView
-              title="Belum Ada Pengalaman"
-              subtitle="Data pengalaman belum tersedia dari server."
-              onRefresh={handleRefresh}
-            />
+            searchQuery.length > 0 ? (
+              <EmptyView
+                icon="search-outline"
+                title="Pengalaman Tidak Ditemukan"
+                subtitle={`Tidak ada hasil untuk "${search.trim()}".`}
+                onRefresh={() => setSearch('')}
+              />
+            ) : (
+              <EmptyView
+                title="Belum Ada Pengalaman"
+                subtitle="Data pengalaman belum tersedia dari server."
+                onRefresh={handleRefresh}
+              />
+            )
           ) : (
             <ScrollView
               horizontal
@@ -386,11 +419,20 @@ export default function HomeScreen() {
           {isLoading && gems.length === 0 ? (
             <LoadingView message="Memuat hidden gems..." />
           ) : filteredGems.length === 0 ? (
-            <EmptyView
-              title="Belum Ada Hidden Gems"
-              subtitle="Data lokasi tersembunyi belum tersedia dari server."
-              onRefresh={handleRefresh}
-            />
+            searchQuery.length > 0 ? (
+              <EmptyView
+                icon="search-outline"
+                title="Hidden Gems Tidak Ditemukan"
+                subtitle={`Tidak ada hasil untuk "${search.trim()}".`}
+                onRefresh={() => setSearch('')}
+              />
+            ) : (
+              <EmptyView
+                title="Belum Ada Hidden Gems"
+                subtitle="Data lokasi tersembunyi belum tersedia dari server."
+                onRefresh={handleRefresh}
+              />
+            )
           ) : (
             <ScrollView
               horizontal
@@ -420,11 +462,20 @@ export default function HomeScreen() {
           {isLoading && products.length === 0 ? (
             <LoadingView message="Memuat produk kerajinan..." />
           ) : filteredProducts.length === 0 ? (
-            <EmptyView
-              title="Belum Ada Karya Budaya"
-              subtitle="Data produk kerajinan belum tersedia dari server."
-              onRefresh={handleRefresh}
-            />
+            searchQuery.length > 0 ? (
+              <EmptyView
+                icon="search-outline"
+                title="Karya Budaya Tidak Ditemukan"
+                subtitle={`Tidak ada hasil untuk "${search.trim()}".`}
+                onRefresh={() => setSearch('')}
+              />
+            ) : (
+              <EmptyView
+                title="Belum Ada Karya Budaya"
+                subtitle="Data produk kerajinan belum tersedia dari server."
+                onRefresh={handleRefresh}
+              />
+            )
           ) : (
             <ScrollView
               horizontal
@@ -456,7 +507,6 @@ export default function HomeScreen() {
         visible={!!selectedExpForBooking}
         experience={selectedExpForBooking}
         onClose={() => setSelectedExpForBooking(null)}
-        onSuccess={() => setSelectedExpForBooking(null)}
       />
     </SafeAreaView>
   );
@@ -539,16 +589,6 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: Colors.textSecondary,
     marginTop: 2,
-  },
-  userSyncSettingsBtn: {
-    width: 38,
-    height: 38,
-    borderRadius: 12,
-    backgroundColor: Colors.surfaceSubtle,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   heroCard: {
     marginHorizontal: 20,
@@ -728,6 +768,29 @@ const styles = StyleSheet.create({
   },
   searchWrapper: {
     marginBottom: 10,
+  },
+  searchSummaryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    marginTop: -6,
+    marginBottom: 6,
+  },
+  searchSummaryText: {
+    fontSize: 12,
+    color: Colors.textSecondary,
+    flex: 1,
+    paddingRight: 10,
+  },
+  searchSummaryCount: {
+    fontWeight: '700',
+    color: Colors.primary,
+  },
+  searchClearLink: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: Colors.primary,
   },
   sensorBanner: {
     marginHorizontal: 20,

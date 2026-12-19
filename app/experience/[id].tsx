@@ -210,7 +210,6 @@ export default function ExperienceDetailScreen() {
         visible={showBookingModal}
         experience={experience}
         onClose={() => setShowBookingModal(false)}
-        onSuccess={() => setShowBookingModal(false)}
       />
     </SafeAreaView>
   );

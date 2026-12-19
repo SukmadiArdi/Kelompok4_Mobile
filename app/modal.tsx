@@ -1,20 +1,20 @@
+import { showCoursework } from '@/src/constants/coursework';
 import React from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { Colors } from '@/src/constants/Theme';
+import { BrandLogo } from '@/src/components/common/BrandLogo';
 
 export default function ModalScreen() {
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <View style={styles.logoBox}>
-        <Ionicons name="compass" size={36} color={Colors.primary} />
-      </View>
+      <BrandLogo size={76} borderRadius={22} style={styles.logoBox} />
 
       <Text style={styles.title}>
         Lokal<Text style={{ color: Colors.primary }}>Trip</Text>
       </Text>
-      <Text style={styles.version}>Versi 1.0.0 (Pratinjau UI)</Text>
+      <Text style={styles.version}>Versi 1.0.0</Text>
 
       <Text style={styles.description}>
         Platform penjelajahan budaya dan wisata lokal nusantara yang menghubungkan
@@ -53,55 +53,61 @@ export default function ModalScreen() {
           </View>
         </View>
 
-        <View style={styles.featureItem}>
-          <Ionicons name="checkbox" size={20} color="#1D4ED8" />
-          <View style={styles.featureTextCol}>
-            <Text style={styles.featureTitle}>4. Todo List Async (Week 8/9)</Text>
-            <Text style={styles.featureDesc}>
-              Simulasi CRUD tugas asinkron dengan REST API JSONPlaceholder (GET, POST, PATCH, DELETE).
-            </Text>
+        {showCoursework && (
+          <View style={styles.featureItem}>
+            <Ionicons name="checkbox" size={20} color="#1D4ED8" />
+            <View style={styles.featureTextCol}>
+              <Text style={styles.featureTitle}>4. Todo List Async (Week 8/9)</Text>
+              <Text style={styles.featureDesc}>
+                Simulasi CRUD tugas asinkron dengan REST API JSONPlaceholder (GET, POST, PATCH, DELETE).
+              </Text>
+            </View>
           </View>
-        </View>
+        )}
       </View>
 
-      <Pressable
-        onPress={() => {
-          if (router.canDismiss()) {
-            router.dismiss();
-          } else if (router.canGoBack()) {
-            router.back();
-          }
-          setTimeout(() => {
-            router.navigate('/(tabs)/todos' as any);
-          }, 80);
-        }}
-        style={({ pressed }) => [styles.todoBtn, pressed && { opacity: 0.85 }]}>
-        <Ionicons name="checkbox-outline" size={18} color="#FFF" style={{ marginRight: 8 }} />
-        <Text style={styles.todoBtnText}>Buka Todo List Async (Week 8/9)</Text>
-      </Pressable>
+      {showCoursework && (
+        <>
+          <Pressable
+            onPress={() => {
+              if (router.canDismiss()) {
+                router.dismiss();
+              } else if (router.canGoBack()) {
+                router.back();
+              }
+              setTimeout(() => {
+                router.navigate('/(tabs)/todos' as any);
+              }, 80);
+            }}
+            style={({ pressed }) => [styles.todoBtn, pressed && { opacity: 0.85 }]}>
+            <Ionicons name="checkbox-outline" size={18} color="#FFF" style={{ marginRight: 8 }} />
+            <Text style={styles.todoBtnText}>Buka Todo List Async (Week 8/9)</Text>
+          </Pressable>
 
-      <Pressable
-        onPress={() => {
-          if (router.canDismiss()) {
-            router.dismiss();
-          } else if (router.canGoBack()) {
-            router.back();
-          }
-          setTimeout(() => {
-            router.push('/notifications' as any);
-          }, 80);
-        }}
-        style={({ pressed }) => [styles.notifBtn, pressed && { opacity: 0.85 }]}>
-        <Ionicons name="paper-plane-outline" size={18} color="#FFF" style={{ marginRight: 8 }} />
-        <Text style={styles.notifBtnText}>Uji Kirim Notifikasi — Task 02</Text>
-      </Pressable>
+          <Pressable
+            onPress={() => {
+              if (router.canDismiss()) {
+                router.dismiss();
+              } else if (router.canGoBack()) {
+                router.back();
+              }
+              setTimeout(() => {
+                router.push('/notifications' as any);
+              }, 80);
+            }}
+            style={({ pressed }) => [styles.notifBtn, pressed && { opacity: 0.85 }]}>
+            <Ionicons name="paper-plane-outline" size={18} color="#FFF" style={{ marginRight: 8 }} />
+            <Text style={styles.notifBtnText}>Uji Kirim Notifikasi — Task 02</Text>
+          </Pressable>
 
-      <Pressable
-        onPress={() => router.push('/docs' as any)}
-        style={styles.docsBtn}>
-        <Ionicons name="book-outline" size={16} color="#FFF" style={{ marginRight: 6 }} />
-        <Text style={styles.docsBtnText}>Buka Dokumentasi (Codelab-2)</Text>
-      </Pressable>
+          <Pressable
+            onPress={() => router.push('/docs' as any)}
+            style={styles.docsBtn}>
+            <Ionicons name="book-outline" size={16} color="#FFF" style={{ marginRight: 6 }} />
+            <Text style={styles.docsBtnText}>Buka Dokumentasi (Codelab-2)</Text>
+          </Pressable>
+        </>
+      )}
 
       <Pressable
         onPress={() => {
@@ -128,13 +134,14 @@ const styles = StyleSheet.create({
     padding: 24,
   },
   logoBox: {
-    width: 68,
-    height: 68,
-    borderRadius: 34,
-    backgroundColor: Colors.primaryLight,
-    alignItems: 'center',
-    justifyContent: 'center',
     marginBottom: 12,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    shadowColor: Colors.text,
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 10,
+    elevation: 3,
   },
   title: {
     fontSize: 24,

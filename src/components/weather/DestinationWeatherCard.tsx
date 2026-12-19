@@ -11,6 +11,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/src/constants/Theme';
 import { NusantaraDestinationPoint } from '@/src/types';
 import { useDestinationWeather } from '@/src/hooks/useDestinationWeather';
+import { WeatherLocationSearch } from './WeatherLocationSearch';
 
 interface DestinationWeatherCardProps {
   /** Daftar destinasi yang bisa dipilih (opsional, misalnya di halaman Beranda) */
@@ -56,12 +57,8 @@ export const DestinationWeatherCard: React.FC<DestinationWeatherCardProps> = ({
   destinationName = 'Yogyakarta',
   compact = false,
 }) => {
-  const [selectedIndex, setSelectedIndex] = useState(0);
-
-  const activeDest =
-    destinations && destinations.length > 0
-      ? destinations[selectedIndex] || destinations[0]
-      : null;
+  const [selectedPlace, setSelectedPlace] = useState<NusantaraDestinationPoint | null>(null);
+  const activeDest = destinations ? selectedPlace ?? destinations[0] : null;
 
   const activeLat = activeDest ? activeDest.lat : latitude;
   const activeLng = activeDest ? activeDest.lng : longitude;
@@ -102,17 +99,20 @@ export const DestinationWeatherCard: React.FC<DestinationWeatherCardProps> = ({
       </View>
 
       {/* Optional Nusantara Destination Selector */}
+      {destinations && <WeatherLocationSearch onSelect={setSelectedPlace} />}
       {destinations && destinations.length > 0 && (
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.pillsRow}>
-          {destinations.map((dest, idx) => {
-            const isSelected = idx === selectedIndex;
+          {destinations.map((dest) => {
+            const isSelected = dest.id === activeDest?.id;
             return (
               <Pressable
                 key={dest.id}
-                onPress={() => setSelectedIndex(idx)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: isSelected }}
+                onPress={() => setSelectedPlace(dest)}
                 style={[
                   styles.destPill,
                   isSelected && styles.destPillActive,

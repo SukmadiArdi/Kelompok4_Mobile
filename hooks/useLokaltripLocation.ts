@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
+import { Platform } from 'react-native';
 import * as Location from 'expo-location';
 
 export interface LokaltripCoordinates {
@@ -47,7 +48,7 @@ export function formatGeocodedAddress(geo: Location.LocationGeocodedAddress): st
  * - Mengambil koordinat GPS (getCurrentPositionAsync): latitude, longitude, dan accuracy (meter).
  * - Melakukan Reverse Geocoding (reverseGeocodeAsync) menjadi alamat ramah pengguna.
  * - Optimasi Baterai: Location.Accuracy.Balanced secara default, Location.Accuracy.High hanya saat refresh.
- * - Pembersihan memori & subscription: dibersihkan secara aman saat unmount.
+ * - Abaikan hasil lama jika permintaan baru dimulai atau layar ditutup.
  */
 export function useLokaltripLocation(): UseLokaltripLocationReturn {
   const [location, setLocation] = useState<LokaltripCoordinates | null>(null);
@@ -56,37 +57,29 @@ export function useLokaltripLocation(): UseLokaltripLocationReturn {
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Ref untuk melacak status mount komponen demi mencegah memory leak
-  const isMountedRef = useRef<boolean>(true);
-  const subscriptionRef = useRef<Location.LocationSubscription | null>(null);
+  const latestRequest = useRef(0);
 
   /**
    * Mengambil posisi lokasi perangkat dengan akurasi yang dapat disesuaikan.
    */
   const getLocationData = useCallback(async (accuracyLevel: Location.Accuracy) => {
-    if (!isMountedRef.current) return;
+    const request = ++latestRequest.current;
     setLoading(true);
     setError(null);
 
     try {
       // 1. Cek apakah layanan GPS aktif di perangkat
       const hasServices = await Location.hasServicesEnabledAsync();
+      if (request !== latestRequest.current) return;
       if (!hasServices) {
-        if (isMountedRef.current) {
-          setError('Layanan GPS perangkat tidak aktif. Mohon aktifkan GPS/Lokasi di pengaturan ponsel Anda.');
-          setLoading(false);
-        }
-        return;
+        throw new Error('Layanan lokasi tidak aktif. Aktifkan lokasi di pengaturan perangkat.');
       }
 
       // 2. Minta izin akses lokasi foreground
       const permission = await Location.requestForegroundPermissionsAsync();
+      if (request !== latestRequest.current) return;
       if (permission.status !== 'granted') {
-        if (isMountedRef.current) {
-          setError('Izin akses lokasi ditolak. Silakan izinkan akses lokasi agar LokalTrip dapat menampilkan posisi Anda.');
-          setLoading(false);
-        }
-        return;
+        throw new Error('Izin lokasi ditolak. Izinkan akses lokasi di pengaturan untuk menggunakan GPS.');
       }
 
       // 3. Ambil posisi GPS dengan akurasi yang dioptimasi
@@ -94,7 +87,7 @@ export function useLokaltripLocation(): UseLokaltripLocationReturn {
         accuracy: accuracyLevel,
       });
 
-      if (!isMountedRef.current) return;
+      if (request !== latestRequest.current) return;
 
       const coords: LokaltripCoordinates = {
         latitude: position.coords.latitude,
@@ -105,33 +98,28 @@ export function useLokaltripLocation(): UseLokaltripLocationReturn {
       setAccuracy(position.coords.accuracy);
 
       // 4. Reverse Geocoding: ubah koordinat menjadi alamat lengkap
-      try {
-        const geocodedAddresses = await Location.reverseGeocodeAsync({
-          latitude: coords.latitude,
-          longitude: coords.longitude,
-        });
-
-        if (isMountedRef.current) {
-          if (geocodedAddresses && geocodedAddresses.length > 0) {
-            const readableAddress = formatGeocodedAddress(geocodedAddresses[0]);
-            setAddress(readableAddress);
-          } else {
-            setAddress('Alamat tidak dapat ditemukan untuk koordinat ini.');
-          }
-        }
-      } catch (geoError: any) {
-        console.warn('[useLokaltripLocation] Reverse geocode gagal:', geoError);
-        if (isMountedRef.current) {
-          setAddress('Gagal menerjemahkan koordinat menjadi alamat.');
-        }
+      if (Platform.OS === 'web') {
+        setAddress('Alamat otomatis hanya tersedia di aplikasi seluler.');
+        return;
       }
-    } catch (err: any) {
-      console.error('[useLokaltripLocation] Gagal mengambil lokasi:', err);
-      if (isMountedRef.current) {
-        setError(err?.message || 'Terjadi kesalahan saat mengakses sensor GPS perangkat.');
+      setAddress(null);
+      try {
+        const [place] = await Location.reverseGeocodeAsync(coords);
+        if (request !== latestRequest.current) return;
+        setAddress(place ? formatGeocodedAddress(place) : 'Alamat tidak ditemukan untuk titik ini.');
+      } catch {
+        if (request !== latestRequest.current) return;
+        setAddress('Gagal menerjemahkan koordinat menjadi alamat.');
+      }
+    } catch (err) {
+      if (request === latestRequest.current) {
+        setLocation(null);
+        setAccuracy(null);
+        setAddress(null);
+        setError(err instanceof Error ? err.message : 'Gagal membaca lokasi perangkat.');
       }
     } finally {
-      if (isMountedRef.current) {
+      if (request === latestRequest.current) {
         setLoading(false);
       }
     }
@@ -142,18 +130,11 @@ export function useLokaltripLocation(): UseLokaltripLocationReturn {
    * Optimasi Baterai: Default menggunakan Accuracy.Balanced untuk menghemat daya.
    */
   useEffect(() => {
-    isMountedRef.current = true;
-
     // Default: Balanced Accuracy (Hemat Baterai)
     getLocationData(Location.Accuracy.Balanced);
 
-    // Cleanup subscription dan flag mounted saat unmount
     return () => {
-      isMountedRef.current = false;
-      if (subscriptionRef.current) {
-        subscriptionRef.current.remove();
-        subscriptionRef.current = null;
-      }
+      latestRequest.current++;
     };
   }, [getLocationData]);
 
@@ -161,9 +142,7 @@ export function useLokaltripLocation(): UseLokaltripLocationReturn {
    * Fungsi refresh manual saat pengguna menekan tombol "Ambil Lokasi".
    * Optimasi Baterai: Menggunakan Accuracy.High hanya atas permintaan pengguna (on-demand).
    */
-  const refreshLocation = useCallback(async () => {
-    await getLocationData(Location.Accuracy.High);
-  }, [getLocationData]);
+  const refreshLocation = useCallback(() => getLocationData(Location.Accuracy.High), [getLocationData]);
 
   return {
     location,

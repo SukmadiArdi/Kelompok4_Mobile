@@ -14,18 +14,22 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons, Feather } from '@expo/vector-icons';
 import { Colors } from '@/src/constants/Theme';
 import { useApp } from '@/src/context/AppContext';
+import { useTabBarBottomOffset } from '@/src/components/navigation/CustomTabBar';
 import { Header } from '@/src/components/common/Header';
 import { SearchBar } from '@/src/components/common/SearchBar';
 import { CategoryPills } from '@/src/components/common/CategoryPills';
 import { InteractiveMap } from '@/src/components/map/InteractiveMap';
 import { LokaltripMapView } from '@/components/LokaltripMapView';
 import { GemCard } from '@/src/components/map/GemCard';
+import { GemDeviceFields } from '@/src/components/map/GemDeviceFields';
 import { LocationInfoCard } from '@/components/LocationInfoCard';
 import { useLokaltripLocation } from '@/hooks/useLokaltripLocation';
 import { HiddenGem, GemCategory, GemDifficulty } from '@/src/types';
 
 export type GemSortOption = 'popular' | 'rating' | 'name';
 export type MapViewMode = 'map' | 'geofence' | 'list';
+
+const DEFAULT_GEM_IMAGE = 'https://images.unsplash.com/photo-1506744038136-46273834b3fb?w=800&auto=format&fit=crop&q=80';
 
 const REGION_COORDINATES: Record<string, { lat: number; lng: number }> = {
   Sumatera: { lat: 0.5, lng: 101.5 },
@@ -75,7 +79,8 @@ function sortGems(gems: HiddenGem[], sortBy: GemSortOption): HiddenGem[] {
 
 export default function MapScreen() {
   const { gems, addHiddenGem, isLoading, isOnline, refreshApiData } = useApp();
-  const { location: gpsCoords } = useLokaltripLocation();
+  const gps = useLokaltripLocation();
+  const tabBarOffset = useTabBarBottomOffset();
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
 
   const [viewMode, setViewMode] = useState<MapViewMode>('map');
@@ -105,6 +110,10 @@ export default function MapScreen() {
   const [newSpotProvince, setNewSpotProvince] = useState('');
   const [newSpotDifficulty, setNewSpotDifficulty] = useState<GemDifficulty>('Sedang');
   const [newSpotTips, setNewSpotTips] = useState('');
+  const [useGpsForSpot, setUseGpsForSpot] = useState(false);
+  const [spotPhotoUri, setSpotPhotoUri] = useState<string | null>(null);
+  const needsGpsFix = useGpsForSpot && (gps.loading || !gps.location || !!gps.error);
+  const canSubmit = isOnline && !!newSpotName.trim() && !needsGpsFix;
 
   const categories = [
     'Semua',
@@ -201,12 +210,14 @@ export default function MapScreen() {
       return;
     }
 
-    if (!newSpotName.trim()) {
+    if (!canSubmit || contributeSuccess) {
       return;
     }
 
-    // Default GPS Coordinates berdasarkan region
-    const defaultCoords = getDefaultRegionCoordinates(newSpotRegion);
+    const pin = useGpsForSpot && gps.location
+      ? { lat: gps.location.latitude, lng: gps.location.longitude }
+      : getDefaultRegionCoordinates(newSpotRegion);
+    const cover = spotPhotoUri ?? DEFAULT_GEM_IMAGE;
 
     const createdGem = addHiddenGem({
       name: newSpotName.trim(),
@@ -226,16 +237,12 @@ export default function MapScreen() {
         'Jaga keasrian flora dan fauna sekitar.',
       ],
       mapCoords: {
-        lat: defaultCoords.lat,
-        lng: defaultCoords.lng,
+        ...pin,
         xPercent: 50,
         yPercent: 50,
       },
-      image:
-        'https://images.unsplash.com/photo-1506744038136-46273834b3fb?w=800&auto=format&fit=crop&q=80',
-      gallery: [
-        'https://images.unsplash.com/photo-1506744038136-46273834b3fb?w=800&auto=format&fit=crop&q=80',
-      ],
+      image: cover,
+      gallery: [cover],
       contributor: {
         name: 'Penjelajah LokalTrip',
         avatar:
@@ -255,6 +262,11 @@ export default function MapScreen() {
       setNewSpotCity('');
       setNewSpotProvince('');
       setNewSpotTips('');
+      setUseGpsForSpot(false);
+      setSpotPhotoUri(null);
+      if (!filterGems([createdGem], selectedCategory, selectedRegion, selectedDifficulty, search).length) {
+        handleResetAllFilters();
+      }
       setSelectedGemId(createdGem.id);
       setViewMode('map');
       scrollRef.current?.scrollTo({ y: 0, animated: true });
@@ -272,7 +284,7 @@ export default function MapScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView edges={['top']} style={styles.safeArea}>
       <Header />
 
       <ScrollView
@@ -287,7 +299,10 @@ export default function MapScreen() {
             tintColor={Colors.primary}
           />
         }
-        contentContainerStyle={styles.scrollContent}>
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingBottom: tabBarOffset + 24 },
+        ]}>
         {/* Title & Badge */}
         <View style={styles.titleSection}>
           <View style={styles.headerTopRow}>
@@ -373,7 +388,7 @@ export default function MapScreen() {
         </View>
 
         {/* GPS Geocoding Info Card (Branch: feat/gps-geocoding) */}
-        <LocationInfoCard />
+        <LocationInfoCard gps={gps} />
 
         {/* Search Bar with Filter Button and Active Badge */}
         <SearchBar
@@ -467,8 +482,8 @@ export default function MapScreen() {
         {viewMode === 'geofence' && (
           <View style={styles.geofenceContainer}>
             <LokaltripMapView
-              userLatitude={gpsCoords?.latitude ?? null}
-              userLongitude={gpsCoords?.longitude ?? null}
+              userLatitude={gps.location?.latitude ?? null}
+              userLongitude={gps.location?.longitude ?? null}
               onEnterGeofence={(zone) => {
                 console.log('[Geofence] Pengguna MASUK ke area wisata:', zone.name);
               }}
@@ -490,26 +505,6 @@ export default function MapScreen() {
                 Menampilkan {filteredGems.length} dari {gems.length} destinasi
               </Text>
             </View>
-
-            <Pressable
-              onPress={handleOpenFilterModal}
-              style={[
-                styles.filterQuickTrigger,
-                activeFiltersCount > 0 && styles.filterQuickTriggerActive,
-              ]}>
-              <Ionicons
-                name="options-outline"
-                size={14}
-                color={activeFiltersCount > 0 ? '#FFF' : Colors.textSecondary}
-              />
-              <Text
-                style={[
-                  styles.filterQuickTriggerText,
-                  activeFiltersCount > 0 && styles.filterQuickTriggerTextActive,
-                ]}>
-                Filter {activeFiltersCount > 0 ? `(${activeFiltersCount})` : ''}
-              </Text>
-            </Pressable>
           </View>
 
           {filteredGems.length > 0 ? (
@@ -592,11 +587,11 @@ export default function MapScreen() {
                   Berhasil Ditambahkan!
                 </Text>
                 <Text style={styles.modalSuccessDesc}>
-                  Destinasi rahasia Anda kini langsung aktif di peta dan dapat dijelajahi oleh komunitas LokalTrip.
+                  Destinasi Anda sudah ditambahkan ke peta LokalTrip untuk sesi ini.
                 </Text>
               </View>
             ) : (
-              <ScrollView showsVerticalScrollIndicator={false} style={styles.modalScroll}>
+              <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} style={styles.modalScroll}>
                 <View style={styles.modalForm}>
                   <Text style={styles.inputLabel}>Nama Destinasi Rahasia *</Text>
                   <TextInput
@@ -648,6 +643,16 @@ export default function MapScreen() {
                     ))}
                   </View>
 
+                  {showContributeModal && (
+                    <GemDeviceFields
+                      gps={gps}
+                      region={newSpotRegion}
+                      useGps={useGpsForSpot}
+                      onUseGpsChange={setUseGpsForSpot}
+                      photoUri={spotPhotoUri}
+                      onPhotoChange={setSpotPhotoUri}
+                    />
+                  )}
                   <Text style={styles.inputLabel}>Lokasi (Kecamatan / Tempat)</Text>
                   <TextInput
                     style={styles.modalInput}
@@ -710,9 +715,11 @@ export default function MapScreen() {
 
                   <Pressable
                     onPress={handleContributeSubmit}
+                    accessibilityRole="button"
+                    disabled={!canSubmit}
                     style={[
                       styles.submitContributeBtn,
-                      !isOnline && styles.submitContributeBtnDisabled,
+                      !canSubmit && styles.submitContributeBtnDisabled,
                     ]}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                       <Ionicons
@@ -1288,31 +1295,6 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '700',
     color: Colors.textSecondary,
-  },
-
-  // Section Header Quick Trigger
-  filterQuickTrigger: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 14,
-    backgroundColor: Colors.surfaceSubtle,
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
-  filterQuickTriggerActive: {
-    backgroundColor: Colors.primary,
-    borderColor: Colors.primary,
-  },
-  filterQuickTriggerText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: Colors.textSecondary,
-  },
-  filterQuickTriggerTextActive: {
-    color: '#FFF',
   },
 
   // Empty State

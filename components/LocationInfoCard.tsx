@@ -10,9 +10,10 @@ import {
 } from 'react-native';
 import { Ionicons, Feather } from '@expo/vector-icons';
 import { Colors } from '@/src/constants/Theme';
-import { useLokaltripLocation } from '@/hooks/useLokaltripLocation';
+import type { UseLokaltripLocationReturn } from '@/hooks/useLokaltripLocation';
 
 export interface LocationInfoCardProps {
+  gps: UseLokaltripLocationReturn;
   style?: StyleProp<ViewStyle>;
   title?: string;
   defaultExpanded?: boolean;
@@ -30,12 +31,12 @@ export interface LocationInfoCardProps {
  * - Mode Collapsible/Expandable yang fleksibel & hemat ruang layar.
  */
 export function LocationInfoCard({
+  gps,
   style,
   title = 'Lokasi GPS & Geocoding',
   defaultExpanded = false,
 }: LocationInfoCardProps) {
-  const { location, accuracy, address, loading, error, refreshLocation } =
-    useLokaltripLocation();
+  const { location, accuracy, address, loading, error, refreshLocation } = gps;
 
   const [isExpanded, setIsExpanded] = useState(defaultExpanded);
 

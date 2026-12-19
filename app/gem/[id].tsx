@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import {
   View,
   Text,
@@ -43,18 +43,6 @@ export default function GemDetailScreen() {
   const [isPhotoPickerOpen, setIsPhotoPickerOpen] = useState(false);
   const [isSubmittingReview, setIsSubmittingReview] = useState(false);
   const [previewPhotoUrl, setPreviewPhotoUrl] = useState<string | null>(null);
-
-  useEffect(() => {
-    let isMounted = true;
-    const timer = setTimeout(() => {
-      if (isMounted) {
-      }
-    }, 50);
-    return () => {
-      isMounted = false;
-      clearTimeout(timer);
-    };
-  }, [id]);
 
   // Navigasi kembali dengan canGoBack
   const handleBack = () => {
@@ -470,7 +458,7 @@ export default function GemDetailScreen() {
                     <Text style={styles.photoReadyText}>Foto Kunjungan Terlampir</Text>
                   </View>
                   <Text style={styles.photoNoticeText}>
-                    Tersimpan via Hybrid Supabase / Local Storage
+                    Foto akan disertakan saat ulasan dikirim.
                   </Text>
                 </View>
                 <TouchableOpacity

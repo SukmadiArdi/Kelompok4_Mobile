@@ -1,11 +1,11 @@
 import { Platform } from 'react-native';
-import * as Notifications from 'expo-notifications';
-import { AndroidImportance } from 'expo-notifications';
+import type * as Notifications from 'expo-notifications';
 import * as Device from 'expo-device';
 import Constants from 'expo-constants';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { User } from '../types';
+import { getNotificationsModule } from '../utils/safeNotifications';
 
 // =========================================================================
 // [WEEK 11 - TASK 01: PUSH NOTIFICATION & DEVICE REGISTRATION]
@@ -41,25 +41,39 @@ const STORAGE_KEYS = {
 // 1. FOREGROUND NOTIFICATION HANDLER CONFIGURATION
 // =========================================================================
 // Mengatur perilaku notifikasi saat aplikasi berada di Foreground (terbuka aktif)
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowBanner: true,
-    shouldShowList: true,
-    shouldPlaySound: true,
-    shouldSetBadge: true,
-  }),
-});
+let handlerConfigured = false;
+async function ensureForegroundNotificationHandler(): Promise<void> {
+  if (handlerConfigured) return;
+  const Notifications = await getNotificationsModule();
+  if (!Notifications) return;
+  try {
+    Notifications.setNotificationHandler({
+      handleNotification: async () => ({
+        shouldShowBanner: true,
+        shouldShowList: true,
+        shouldPlaySound: true,
+        shouldSetBadge: true,
+      }),
+    });
+    handlerConfigured = true;
+  } catch (err) {
+    console.warn('[NotificationService] Gagal mengatur notification handler:', err);
+  }
+}
 
 /**
  * Konfigurasi Channel Notifikasi Android (Wajib untuk Android 8.0+)
  */
 export async function setupAndroidNotificationChannel(): Promise<void> {
+  await ensureForegroundNotificationHandler();
   if (Platform.OS === 'android') {
+    const Notifications = await getNotificationsModule();
+    if (!Notifications) return;
     try {
       await Notifications.setNotificationChannelAsync('default', {
         name: 'PresidentKu & LokalTrip Notifications',
         description: 'Saluran notifikasi pengumuman, booking, dan rekomendasi budaya',
-        importance: AndroidImportance.MAX,
+        importance: Notifications.AndroidImportance.MAX,
         vibrationPattern: [0, 250, 250, 250],
         lightColor: '#FF6B00',
         enableLights: true,
@@ -77,7 +91,16 @@ export async function setupAndroidNotificationChannel(): Promise<void> {
  * Memeriksa izin notifikasi saat ini dari sistem operasi.
  */
 export async function checkNotificationPermission(): Promise<NotificationPermissionState> {
+  const Notifications = await getNotificationsModule();
+  if (!Notifications) {
+    return {
+      status: 'undetermined' as Notifications.PermissionStatus,
+      granted: false,
+      canAskAgain: true,
+    };
+  }
   try {
+    await ensureForegroundNotificationHandler();
     const settings = await Notifications.getPermissionsAsync();
     return {
       status: settings.status,
@@ -99,6 +122,14 @@ export async function checkNotificationPermission(): Promise<NotificationPermiss
  * Meminta izin notifikasi runtime kepada pengguna (Runtime Permission).
  */
 export async function requestNotificationPermission(): Promise<NotificationPermissionState> {
+  const Notifications = await getNotificationsModule();
+  if (!Notifications) {
+    return {
+      status: 'denied' as Notifications.PermissionStatus,
+      granted: false,
+      canAskAgain: false,
+    };
+  }
   try {
     await setupAndroidNotificationChannel();
     const settings = await Notifications.requestPermissionsAsync({
@@ -147,8 +178,9 @@ export async function getExpoPushToken(): Promise<string> {
     'kelompok4-mobile-lokaltrip';
 
   try {
+    const Notifications = await getNotificationsModule();
     // Pada perangkat fisik dan dev build resmi
-    if (Device.isDevice) {
+    if (Device.isDevice && Notifications) {
       const tokenResult = await Notifications.getExpoPushTokenAsync({
         projectId,
       });
@@ -162,16 +194,18 @@ export async function getExpoPushToken(): Promise<string> {
       // namun kita sediakan deterministik token perangkat simulator agar flow registrasi
       // tetap dapat diuji coba secara lengkap tanpa gagal runtime.
       console.log('[NotificationService] Aplikasi berjalan di Simulator/Emulator.');
-      try {
-        const tokenResult = await Notifications.getExpoPushTokenAsync({
-          projectId,
-        });
-        if (tokenResult?.data) {
-          console.log('Expo Push Token (Simulator):', tokenResult.data);
-          return tokenResult.data;
+      if (Notifications) {
+        try {
+          const tokenResult = await Notifications.getExpoPushTokenAsync({
+            projectId,
+          });
+          if (tokenResult?.data) {
+            console.log('Expo Push Token (Simulator):', tokenResult.data);
+            return tokenResult.data;
+          }
+        } catch {
+          // Fallback simulator token
         }
-      } catch {
-        // Fallback simulator token
       }
 
       const simToken = `ExponentPushToken[Simulated_${Platform.OS}_${Device.modelName || 'Device'}_${Date.now().toString(36)}]`;
@@ -330,6 +364,10 @@ export async function triggerLocalNotification(
   body: string,
   data?: Record<string, any>
 ): Promise<string> {
+  const Notifications = await getNotificationsModule();
+  if (!Notifications) {
+    throw new Error('Modul notifikasi native tidak tersedia pada runtime ini.');
+  }
   return await Notifications.scheduleNotificationAsync({
     content: {
       title,
@@ -347,11 +385,33 @@ export async function triggerLocalNotification(
 export function addNotificationResponseListener(
   callback: (response: Notifications.NotificationResponse) => void
 ): Notifications.EventSubscription {
-  return Notifications.addNotificationResponseReceivedListener(callback);
+  let innerSub: Notifications.EventSubscription | null = null;
+  let cancelled = false;
+  void getNotificationsModule().then((Notifications) => {
+    if (!Notifications || cancelled) return;
+    innerSub = Notifications.addNotificationResponseReceivedListener(callback);
+  });
+  return {
+    remove: () => {
+      cancelled = true;
+      innerSub?.remove();
+    },
+  };
 }
 
 export function addNotificationReceivedListener(
   callback: (notification: Notifications.Notification) => void
 ): Notifications.EventSubscription {
-  return Notifications.addNotificationReceivedListener(callback);
+  let innerSub: Notifications.EventSubscription | null = null;
+  let cancelled = false;
+  void getNotificationsModule().then((Notifications) => {
+    if (!Notifications || cancelled) return;
+    innerSub = Notifications.addNotificationReceivedListener(callback);
+  });
+  return {
+    remove: () => {
+      cancelled = true;
+      innerSub?.remove();
+    },
+  };
 }

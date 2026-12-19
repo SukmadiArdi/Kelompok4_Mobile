@@ -32,7 +32,12 @@ export const SearchBar: React.FC<SearchBarProps> = ({
           placeholderTextColor={Colors.textMuted}
         />
         {value.length > 0 && (
-          <Pressable onPress={() => onChangeText('')} hitSlop={8} style={styles.clearButton}>
+          <Pressable
+            onPress={() => onChangeText('')}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel="Hapus kata kunci pencarian"
+            style={styles.clearButton}>
             <Feather name="x-circle" size={16} color={Colors.textMuted} />
           </Pressable>
         )}
@@ -41,6 +46,10 @@ export const SearchBar: React.FC<SearchBarProps> = ({
       {showFilter && (
         <Pressable
           onPress={onFilterPress}
+          accessibilityRole="button"
+          accessibilityLabel={
+            filterBadgeCount > 0 ? `Buka filter (${filterBadgeCount} aktif)` : 'Buka filter'
+          }
           style={({ pressed }) => [
             styles.filterButton,
             filterBadgeCount > 0 && styles.filterButtonActive,
