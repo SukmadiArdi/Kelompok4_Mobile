@@ -12,17 +12,86 @@ import { Ionicons, Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { Colors } from '@/src/constants/Theme';
 import { useApp } from '@/src/context/AppContext';
+import { useTabBarBottomOffset } from '@/src/components/navigation/CustomTabBar';
 import { Header } from '@/src/components/common/Header';
 import { SearchBar } from '@/src/components/common/SearchBar';
 import { CategoryPills } from '@/src/components/common/CategoryPills';
+import {
+  CatalogFilterModal,
+  type FilterPillOption,
+} from '@/src/components/common/CatalogFilterModal';
 import { ProductCard } from '@/src/components/store/ProductCard';
 import { ArtisanSpotlight } from '@/src/components/store/ArtisanSpotlight';
 import {
   LoadingView,
   ErrorView,
   EmptyView,
-  ApiStatusBar,
 } from '@/src/components/common/ApiStateView';
+import { ArtisanProduct } from '@/src/types';
+
+type ProductPriceRange = 'all' | 'under200' | 'mid' | 'above500';
+type ProductSortOption = 'popular' | 'rating' | 'priceLow' | 'priceHigh';
+
+const CATEGORIES = [
+  'Semua',
+  'Wastra & Batik',
+  'Gerabah & Keramik',
+  'Anyaman Bambu',
+  'Ukiran Kayu',
+];
+
+const PRICE_OPTIONS: FilterPillOption<ProductPriceRange>[] = [
+  { label: 'Semua Harga', value: 'all' },
+  { label: '< Rp 200rb', value: 'under200' },
+  { label: 'Rp 200rb – 500rb', value: 'mid' },
+  { label: '> Rp 500rb', value: 'above500' },
+];
+
+const SORT_OPTIONS: FilterPillOption<ProductSortOption>[] = [
+  { label: 'Terlaris', value: 'popular', icon: 'flame' },
+  { label: 'Rating Tertinggi', value: 'rating', icon: 'star' },
+  { label: 'Harga Terendah', value: 'priceLow', icon: 'arrow-down' },
+  { label: 'Harga Tertinggi', value: 'priceHigh', icon: 'arrow-up' },
+];
+
+function matchesPriceRange(price: number, range: ProductPriceRange): boolean {
+  if (range === 'under200') return price < 200000;
+  if (range === 'mid') return price >= 200000 && price <= 500000;
+  if (range === 'above500') return price > 500000;
+  return true;
+}
+
+function filterProducts(
+  items: ArtisanProduct[],
+  category: string,
+  priceRange: ProductPriceRange,
+  query: string
+): ArtisanProduct[] {
+  const q = query.trim().toLowerCase();
+  return (items || []).filter((p) => {
+    if (!p) return false;
+    if (category !== 'Semua' && p.category !== category) return false;
+    if (!matchesPriceRange(p.price, priceRange)) return false;
+    if (!q) return true;
+    const fields = [
+      p.name,
+      p.category,
+      p.artisan?.name,
+      p.artisan?.village,
+      p.artisan?.city,
+      p.artisan?.province,
+    ];
+    return fields.some((field) => (field || '').toLowerCase().includes(q));
+  });
+}
+
+function sortProducts(items: ArtisanProduct[], sortBy: ProductSortOption): ArtisanProduct[] {
+  const list = [...items];
+  if (sortBy === 'rating') return list.sort((a, b) => b.rating - a.rating);
+  if (sortBy === 'priceLow') return list.sort((a, b) => a.price - b.price);
+  if (sortBy === 'priceHigh') return list.sort((a, b) => b.price - a.price);
+  return list.sort((a, b) => b.salesCount - a.salesCount);
+}
 
 export default function StoreScreen() {
   const {
@@ -30,43 +99,70 @@ export default function StoreScreen() {
     cartCount,
     cartSubtotal,
     isLoading,
-    isSyncing,
-    isOnline,
     apiError,
     refreshApiData,
   } = useApp();
-  // State pencarian dan kategori
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('Semua');
+  const [priceRange, setPriceRange] = useState<ProductPriceRange>('all');
+  const [sortBy, setSortBy] = useState<ProductSortOption>('popular');
 
-  const categories = [
-    'Semua',
-    'Wastra & Batik',
-    'Gerabah & Keramik',
-    'Anyaman Bambu',
-    'Ukiran Kayu',
-  ];
+  const [showFilterModal, setShowFilterModal] = useState(false);
+  const [tempCategory, setTempCategory] = useState('Semua');
+  const [tempPriceRange, setTempPriceRange] = useState<ProductPriceRange>('all');
+  const [tempSortBy, setTempSortBy] = useState<ProductSortOption>('popular');
 
-  // Hook useEffect untuk inisialisasi data produk saat layar aktif
+  const tabBarOffset = useTabBarBottomOffset();
+
   useEffect(() => {
     if (!products || products.length === 0) {
       refreshApiData();
     }
   }, [products, refreshApiData]);
 
-  // Hook useMemo untuk menyaring daftar produk secara efisien
   const filteredProducts = useMemo(() => {
-    return (products || []).filter((p) => {
-      if (!p) return false;
-      const matchesCategory =
-        selectedCategory === 'Semua' || p.category === selectedCategory;
-      const matchesSearch =
-        (p.name || '').toLowerCase().includes(search.toLowerCase()) ||
-        (p.artisan?.name || '').toLowerCase().includes(search.toLowerCase()) ||
-        (p.artisan?.village || '').toLowerCase().includes(search.toLowerCase());
-      return matchesCategory && matchesSearch;
-    });
-  }, [search, selectedCategory, products]);
+    const matched = filterProducts(products, selectedCategory, priceRange, search);
+    return sortProducts(matched, sortBy);
+  }, [products, selectedCategory, priceRange, search, sortBy]);
+
+  const tempFilteredCount = useMemo(
+    () => filterProducts(products, tempCategory, tempPriceRange, search).length,
+    [products, tempCategory, tempPriceRange, search]
+  );
+
+  const activeFiltersCount = useMemo(
+    () =>
+      [
+        selectedCategory !== 'Semua',
+        priceRange !== 'all',
+        sortBy !== 'popular',
+      ].filter(Boolean).length,
+    [selectedCategory, priceRange, sortBy]
+  );
+
+  const handleOpenFilterModal = () => {
+    setTempCategory(selectedCategory);
+    setTempPriceRange(priceRange);
+    setTempSortBy(sortBy);
+    setShowFilterModal(true);
+  };
+
+  const handleApplyFilterModal = () => {
+    setSelectedCategory(tempCategory);
+    setPriceRange(tempPriceRange);
+    setSortBy(tempSortBy);
+    setShowFilterModal(false);
+  };
+
+  const handleResetAll = () => {
+    setSearch('');
+    setSelectedCategory('Semua');
+    setPriceRange('all');
+    setSortBy('popular');
+  };
+
+  const activePriceLabel = PRICE_OPTIONS.find((opt) => opt.value === priceRange)?.label;
+  const activeSortLabel = SORT_OPTIONS.find((opt) => opt.value === sortBy)?.label;
 
   const formatPrice = (price: number) => {
     return new Intl.NumberFormat('id-ID', {
@@ -77,7 +173,7 @@ export default function StoreScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView edges={['top']} style={styles.safeArea}>
       <Header />
 
       <ScrollView
@@ -90,7 +186,10 @@ export default function StoreScreen() {
             tintColor={Colors.primary}
           />
         }
-        contentContainerStyle={styles.scrollContent}>
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingBottom: cartCount > 0 ? tabBarOffset + 88 : tabBarOffset + 24 },
+        ]}>
         {/* Title Header */}
         <View style={styles.titleSection}>
           <View style={styles.badge}>
@@ -104,26 +203,62 @@ export default function StoreScreen() {
           </Text>
         </View>
 
-        {/* Status Indikator REST API */}
-        <ApiStatusBar
-          isLive={isOnline}
-          isSyncing={isSyncing}
-          onRefresh={refreshApiData}
-        />
-
-        {/* Search */}
+        {/* Search & Filter */}
         <SearchBar
           value={search}
           onChangeText={setSearch}
-          placeholder="Cari kain tenun sumba, teko gerabah, patung kayu..."
+          placeholder="Cari kain tenun, gerabah, pengrajin, kota..."
+          onFilterPress={handleOpenFilterModal}
+          filterBadgeCount={activeFiltersCount}
         />
 
         {/* Category Pills */}
         <CategoryPills
-          categories={categories}
+          categories={CATEGORIES}
           activeCategory={selectedCategory}
           onSelectCategory={setSelectedCategory}
         />
+
+        {/* Active Filter Chips Strip */}
+        {activeFiltersCount > 0 && (
+          <View style={styles.activeFiltersBar}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.activeFiltersScroll}>
+              {selectedCategory !== 'Semua' && (
+                <Pressable
+                  onPress={() => setSelectedCategory('Semua')}
+                  style={styles.activeFilterChip}>
+                  <Text style={styles.activeFilterChipText}>{selectedCategory}</Text>
+                  <Feather name="x" size={12} color={Colors.primary} />
+                </Pressable>
+              )}
+
+              {priceRange !== 'all' && activePriceLabel && (
+                <Pressable
+                  onPress={() => setPriceRange('all')}
+                  style={styles.activeFilterChip}>
+                  <Text style={styles.activeFilterChipText}>{activePriceLabel}</Text>
+                  <Feather name="x" size={12} color={Colors.primary} />
+                </Pressable>
+              )}
+
+              {sortBy !== 'popular' && activeSortLabel && (
+                <Pressable
+                  onPress={() => setSortBy('popular')}
+                  style={styles.activeFilterChip}>
+                  <Text style={styles.activeFilterChipText}>{activeSortLabel}</Text>
+                  <Feather name="x" size={12} color={Colors.primary} />
+                </Pressable>
+              )}
+
+              <Pressable onPress={handleResetAll} style={styles.clearAllBtn}>
+                <Text style={styles.clearAllBtnText}>Reset Semua</Text>
+              </Pressable>
+            </ScrollView>
+          </View>
+        )}
 
         {/* Maestro Artisan Spotlight */}
         <ArtisanSpotlight products={products} />
@@ -156,11 +291,8 @@ export default function StoreScreen() {
             <EmptyView
               icon="search-outline"
               title="Produk Tidak Ditemukan"
-              subtitle="Coba gunakan kata kunci pencarian lain atau pilih kategori lain."
-              onRefresh={() => {
-                setSearch('');
-                setSelectedCategory('Semua');
-              }}
+              subtitle="Coba gunakan kata kunci pencarian lain atau atur ulang filter."
+              onRefresh={handleResetAll}
             />
           ) : (
             filteredProducts.map((prod) => (
@@ -170,9 +302,34 @@ export default function StoreScreen() {
         </View>
       </ScrollView>
 
+      {/* Filter & Sort Modal */}
+      <CatalogFilterModal
+        visible={showFilterModal}
+        title="Filter Produk Kerajinan"
+        subtitle="Saring berdasarkan kategori, harga, dan urutan"
+        resultUnit="Produk"
+        previewCount={tempFilteredCount}
+        categories={CATEGORIES}
+        selectedCategory={tempCategory}
+        onSelectCategory={setTempCategory}
+        priceOptions={PRICE_OPTIONS}
+        selectedPrice={tempPriceRange}
+        onSelectPrice={setTempPriceRange}
+        sortOptions={SORT_OPTIONS}
+        selectedSort={tempSortBy}
+        onSelectSort={setTempSortBy}
+        onReset={() => {
+          setTempCategory('Semua');
+          setTempPriceRange('all');
+          setTempSortBy('popular');
+        }}
+        onApply={handleApplyFilterModal}
+        onClose={() => setShowFilterModal(false)}
+      />
+
       {/* Floating Bottom Cart Bar */}
       {cartCount > 0 && (
-        <View style={styles.floatingCartBar}>
+        <View style={[styles.floatingCartBar, { bottom: tabBarOffset + 12 }]}>
           <View style={styles.cartBarInfo}>
             <View style={styles.cartCountPill}>
               <Text style={styles.cartCountText}>{cartCount} Barang</Text>
@@ -206,7 +363,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.background,
   },
   scrollContent: {
-    paddingBottom: 90, // extra space for floating cart bar
+    paddingBottom: 90,
   },
   titleSection: {
     paddingHorizontal: 20,
@@ -239,6 +396,40 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
     marginTop: 4,
     lineHeight: 18,
+  },
+  activeFiltersBar: {
+    marginBottom: 10,
+  },
+  activeFiltersScroll: {
+    paddingHorizontal: 20,
+    gap: 8,
+    alignItems: 'center',
+  },
+  activeFilterChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: Colors.primaryLight,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#FED7D0',
+  },
+  activeFilterChipText: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: Colors.primary,
+  },
+  clearAllBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  clearAllBtnText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: Colors.textSecondary,
+    textDecorationLine: 'underline',
   },
   catalogSection: {
     marginTop: 8,

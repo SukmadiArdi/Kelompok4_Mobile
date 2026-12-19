@@ -80,7 +80,7 @@ interface AppContextType {
     date: string,
     timeSlot: string,
     guestsCount: number
-  ) => Booking;
+  ) => Promise<Booking>;
 
   // Dynamic REST API Data & Status (Task 02)
   isLoading: boolean;
@@ -141,6 +141,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const appStateRef = useRef<AppStateStatus>(initialAppState);
   const cartRef = useRef<CartItem[]>(cart);
+  const bookingWritePending = useRef(false);
   const bookingsRef = useRef<Booking[]>(bookings);
   const savedGemIdsRef = useRef<string[]>(savedGemIds);
   const favoriteProductIdsRef = useRef<string[]>(favoriteProductIds);
@@ -149,10 +150,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   useEffect(() => {
     cartRef.current = cart;
   }, [cart]);
-
-  useEffect(() => {
-    bookingsRef.current = bookings;
-  }, [bookings]);
 
   useEffect(() => {
     savedGemIdsRef.current = savedGemIds;
@@ -202,6 +199,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         };
 
         setCart(storedCart);
+        bookingsRef.current = storedBookings;
         setBookings(storedBookings);
         setSavedGemIds(storedSavedGems);
         setFavoriteProductIds(storedFavorites);
@@ -464,12 +462,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   // 3. Persist Bookings on change
   const createBooking = useCallback(
-    (
+    async (
       experience: Experience,
       date: string,
       timeSlot: string,
       guestsCount: number
-    ): Booking => {
+    ): Promise<Booking> => {
+      if (!isStorageLoaded || bookingWritePending.current) {
+        throw new Error('Penyimpanan sedang sibuk. Coba lagi sebentar.');
+      }
       const newBooking: Booking = {
         id: `book-${Date.now()}`,
         experienceId: experience.id,
@@ -485,16 +486,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         createdAt: new Date().toISOString().split('T')[0],
       };
 
-      setBookings((prevBookings) => {
-        const updatedBookings = [newBooking, ...prevBookings];
-        void LocalStorage.setItem(LOCAL_STORAGE_KEYS.BOOKINGS, updatedBookings)
-          .then(refreshStorageSnapshot)
-          .catch((err) => console.error('Error saving bookings to storage:', err));
-        return updatedBookings;
-      });
-      return newBooking;
+      bookingWritePending.current = true;
+      try {
+        const updated = [newBooking, ...bookingsRef.current];
+        if (!(await LocalStorage.setItem(LOCAL_STORAGE_KEYS.BOOKINGS, updated))) {
+          throw new Error('E-tiket gagal disimpan di perangkat. Silakan coba lagi.');
+        }
+        bookingsRef.current = updated;
+        setBookings(updated);
+        void refreshStorageSnapshot().catch(console.warn);
+        return newBooking;
+      } finally {
+        bookingWritePending.current = false;
+      }
     },
-    [refreshStorageSnapshot]
+    [isStorageLoaded, refreshStorageSnapshot]
   );
 
   // 4. Persist Bookmark Gems on change
@@ -555,7 +561,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         void Promise.all([
           LocalStorage.setItem(LOCAL_STORAGE_KEYS.USER_PREFERENCES, userPreferencesRef.current),
           LocalStorage.setItem(LOCAL_STORAGE_KEYS.CART, cartRef.current),
-          LocalStorage.setItem(LOCAL_STORAGE_KEYS.BOOKINGS, bookingsRef.current),
           LocalStorage.setItem(LOCAL_STORAGE_KEYS.SAVED_GEMS, savedGemIdsRef.current),
           LocalStorage.setItem(LOCAL_STORAGE_KEYS.FAVORITE_PRODUCTS, favoriteProductIdsRef.current),
         ]).catch((err) => {
@@ -625,6 +630,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const clearLocalStorageData = useCallback(async () => {
     await LocalStorage.clearAllAppLocalData();
     setCart([]);
+    bookingsRef.current = [];
     setBookings([]);
     setSavedGemIds([]);
     setFavoriteProductIds([]);

@@ -9,7 +9,7 @@ interface ArtisanSpotlightProps {
   onSelectArtisan?: (artisanId: string) => void;
 }
 
-export const ArtisanSpotlight: React.FC<ArtisanSpotlightProps> = ({ products }) => {
+export const ArtisanSpotlight = React.memo(function ArtisanSpotlight({ products }: ArtisanSpotlightProps) {
   // Extract distinct artisans safely (menghindari crash jika products kosong atau properti artisan null)
   const validProducts = (products || []).filter(
     (p) => Boolean(p && p.artisan && p.artisan.id)
@@ -74,7 +74,7 @@ export const ArtisanSpotlight: React.FC<ArtisanSpotlightProps> = ({ products }) 
       </ScrollView>
     </View>
   );
-};
+});
 
 const styles = StyleSheet.create({
   container: {

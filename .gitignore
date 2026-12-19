@@ -16,7 +16,8 @@ web-build/
 .env
 .env.*
 !.env.example
-/docs/
+/docs/*
+!/docs/LokalTrip-Modul-5-Device-Access.pdf
 !app/docs/
 
 # OS / Editor

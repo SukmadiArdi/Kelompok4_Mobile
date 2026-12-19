@@ -1,12 +1,14 @@
+import { showCoursework } from '@/src/constants/coursework';
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, Pressable, Platform, Image, Modal, ScrollView, TouchableOpacity } from 'react-native';
 import { Ionicons, Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useColorScheme } from '@/components/useColorScheme';
-import { Colors, getThemeColors } from '../../constants/Theme';
+import { Colors, getThemeColors, isDarkTheme } from '../../constants/Theme';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
 import { DeviceNotificationView } from '../profile/DeviceNotificationView';
+import { BrandLogo } from './BrandLogo';
 
 interface HeaderProps {
   title?: string;
@@ -32,35 +34,59 @@ export const Header: React.FC<HeaderProps> = ({
   const { user, isAuthenticated } = useAuth();
   const [isNotificationModalOpen, setIsNotificationModalOpen] = useState(false);
   const themeColors = getThemeColors(userPreferences.theme, systemScheme);
+  const darkMode = isDarkTheme(userPreferences.theme, systemScheme);
+
+  const actionButtonSurface = [
+    {
+      backgroundColor: themeColors.surface,
+      borderColor: darkMode ? themeColors.border : 'rgba(15, 23, 42, 0.08)',
+      shadowOpacity: darkMode ? 0.25 : 0.06,
+    },
+  ];
 
   return (
-    <View style={[styles.headerContainer, { backgroundColor: themeColors.background }]}>
+    <View
+      style={[
+        styles.headerContainer,
+        {
+          backgroundColor: themeColors.background,
+          borderBottomColor: darkMode ? themeColors.border : 'rgba(15, 23, 42, 0.06)',
+        },
+      ]}>
       <View style={styles.leftRow}>
         {showBack ? (
           <Pressable
             onPress={() => router.back()}
+            accessibilityRole="button"
+            accessibilityLabel="Kembali"
             style={({ pressed }) => [
               styles.iconButton,
-              { backgroundColor: themeColors.surface, borderColor: themeColors.border },
+              actionButtonSurface,
               pressed && styles.buttonPressed,
             ]}
             hitSlop={8}>
-            <Feather name="arrow-left" size={22} color={themeColors.text} />
+            <Feather name="arrow-left" size={20} color={themeColors.text} />
           </Pressable>
         ) : (
           <Pressable
             onPress={() => router.push('/modal')}
+            accessibilityRole="button"
+            accessibilityLabel="Tentang LokalTrip"
             style={({ pressed }) => [styles.brandBox, pressed && styles.buttonPressed]}>
-            <View style={[styles.logoBadge, { backgroundColor: themeColors.primaryLight }]}>
-              <Ionicons name="compass" size={20} color={themeColors.primary} />
-            </View>
-            <View>
-              <Text style={[styles.brandName, { color: themeColors.text }]}>
+            <BrandLogo
+              size={38}
+              borderRadius={12}
+              style={{ borderWidth: 1, borderColor: themeColors.border }}
+            />
+            <View style={styles.brandTextCol}>
+              <Text style={[styles.brandName, { color: themeColors.text }]} numberOfLines={1}>
                 Lokal<Text style={[styles.brandHighlight, { color: themeColors.primary }]}>Trip</Text>
               </Text>
               <View style={styles.locationPill}>
-                <Ionicons name="location-sharp" size={12} color={themeColors.primary} />
-                <Text style={[styles.locationText, { color: themeColors.textSecondary }]}>
+                <Ionicons name="location-sharp" size={11} color={themeColors.primary} />
+                <Text
+                  style={[styles.locationText, { color: themeColors.textSecondary }]}
+                  numberOfLines={1}>
                   Nusantara, Indonesia
                 </Text>
               </View>
@@ -85,31 +111,52 @@ export const Header: React.FC<HeaderProps> = ({
       <View style={styles.rightRow}>
         {rightAction}
 
-        {showNotification && (
+        {showCoursework && showNotification && (
           <Pressable
             onPress={() => setIsNotificationModalOpen(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Notifikasi"
             style={({ pressed }) => [
-              styles.notificationButton,
-              { backgroundColor: themeColors.surface, borderColor: themeColors.border },
+              styles.actionButton,
+              actionButtonSurface,
               pressed && styles.buttonPressed,
             ]}>
             <Ionicons name="notifications-outline" size={20} color={themeColors.text} />
-            <View style={[styles.notificationDot, { backgroundColor: themeColors.primary }]} />
+            <View
+              style={[
+                styles.notificationDot,
+                {
+                  backgroundColor: themeColors.primary,
+                  borderColor: themeColors.surface,
+                },
+              ]}
+            />
           </Pressable>
         )}
 
         {showCart && (
           <Pressable
             onPress={() => router.push('/cart')}
+            accessibilityRole="button"
+            accessibilityLabel="Keranjang belanja"
             style={({ pressed }) => [
-              styles.cartButton,
-              { backgroundColor: themeColors.surface, borderColor: themeColors.border },
+              styles.actionButton,
+              actionButtonSurface,
               pressed && styles.buttonPressed,
             ]}>
-            <Feather name="shopping-bag" size={20} color={themeColors.text} />
+            <Feather name="shopping-bag" size={19} color={themeColors.text} />
             {cartCount > 0 && (
-              <View style={styles.cartBadge}>
-                <Text style={styles.cartBadgeText}>{cartCount}</Text>
+              <View
+                style={[
+                  styles.cartBadge,
+                  {
+                    backgroundColor: themeColors.primary,
+                    borderColor: themeColors.surface,
+                  },
+                ]}>
+                <Text style={styles.cartBadgeText}>
+                  {cartCount > 9 ? '9+' : cartCount}
+                </Text>
               </View>
             )}
           </Pressable>
@@ -123,9 +170,11 @@ export const Header: React.FC<HeaderProps> = ({
                 router.push('/auth/login' as any);
               }
             }}
+            accessibilityRole="button"
+            accessibilityLabel={isAuthenticated ? 'Buka profil' : 'Masuk ke akun'}
             style={({ pressed }) => [
               styles.profileButton,
-              { backgroundColor: themeColors.surface, borderColor: themeColors.border },
+              actionButtonSurface,
               pressed && styles.buttonPressed,
             ]}>
             {isAuthenticated && user?.avatar ? (
@@ -134,7 +183,7 @@ export const Header: React.FC<HeaderProps> = ({
               <Feather
                 name={isAuthenticated ? 'user-check' : 'user'}
                 size={18}
-                color={isAuthenticated ? Colors.secondary : Colors.textSecondary}
+                color={isAuthenticated ? themeColors.secondary : themeColors.textSecondary}
               />
             )}
           </Pressable>
@@ -142,31 +191,33 @@ export const Header: React.FC<HeaderProps> = ({
       </View>
 
       {/* Modal Push Notification & Device Registration (Week 11 Task 01) */}
-      <Modal
-        visible={isNotificationModalOpen}
-        animationType="slide"
-        presentationStyle="pageSheet"
-        onRequestClose={() => setIsNotificationModalOpen(false)}>
-        <View style={styles.modalContainer}>
-          <View style={styles.modalTopBar}>
-            <View style={styles.modalTitleGroup}>
-              <Ionicons name="notifications" size={20} color={Colors.primary} />
-              <Text style={styles.modalHeaderTitle}>Push Notification (Week 11)</Text>
+      {showCoursework && (
+        <Modal
+          visible={isNotificationModalOpen}
+          animationType="slide"
+          presentationStyle="pageSheet"
+          onRequestClose={() => setIsNotificationModalOpen(false)}>
+          <View style={styles.modalContainer}>
+            <View style={styles.modalTopBar}>
+              <View style={styles.modalTitleGroup}>
+                <Ionicons name="notifications" size={20} color={Colors.primary} />
+                <Text style={styles.modalHeaderTitle}>Push Notification (Week 11)</Text>
+              </View>
+              <TouchableOpacity
+                style={styles.modalCloseButton}
+                onPress={() => setIsNotificationModalOpen(false)}
+                hitSlop={8}>
+                <Ionicons name="close" size={22} color={Colors.text} />
+              </TouchableOpacity>
             </View>
-            <TouchableOpacity
-              style={styles.modalCloseButton}
-              onPress={() => setIsNotificationModalOpen(false)}
-              hitSlop={8}>
-              <Ionicons name="close" size={22} color={Colors.text} />
-            </TouchableOpacity>
+            <ScrollView
+              showsVerticalScrollIndicator={false}
+              contentContainerStyle={styles.modalScrollContent}>
+              <DeviceNotificationView />
+            </ScrollView>
           </View>
-          <ScrollView
-            showsVerticalScrollIndicator={false}
-            contentContainerStyle={styles.modalScrollContent}>
-            <DeviceNotificationView />
-          </ScrollView>
-        </View>
-      </Modal>
+        </Modal>
+      )}
     </View>
   );
 };
@@ -176,39 +227,39 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingTop: Platform.OS === 'ios' ? 12 : 16,
-    paddingBottom: 14,
+    paddingHorizontal: 18,
+    paddingTop: Platform.OS === 'ios' ? 10 : 12,
+    paddingBottom: 12,
     backgroundColor: Colors.background,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Colors.border,
   },
   leftRow: {
     flexDirection: 'row',
     alignItems: 'center',
     flex: 1,
+    paddingRight: 10,
   },
   rightRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 8,
   },
   brandBox: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
+    flexShrink: 1,
   },
-  logoBadge: {
-    width: 38,
-    height: 38,
-    borderRadius: 12,
-    backgroundColor: Colors.primaryLight,
-    alignItems: 'center',
-    justifyContent: 'center',
+  brandTextCol: {
+    flexShrink: 1,
   },
   brandName: {
-    fontSize: 20,
+    fontSize: 19,
     fontWeight: '800',
     color: Colors.text,
-    letterSpacing: -0.5,
+    letterSpacing: -0.4,
+    lineHeight: 22,
   },
   brandHighlight: {
     color: Colors.primary,
@@ -223,37 +274,46 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: Colors.textSecondary,
     fontWeight: '500',
+    flexShrink: 1,
   },
   iconButton: {
     width: 40,
     height: 40,
-    borderRadius: 20,
+    borderRadius: 14,
     backgroundColor: Colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 12,
     borderWidth: 1,
     borderColor: Colors.border,
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 2 },
+    shadowRadius: 6,
+    elevation: 2,
   },
-  cartButton: {
+  actionButton: {
     width: 40,
     height: 40,
-    borderRadius: 20,
+    borderRadius: 14,
     backgroundColor: Colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
     borderColor: Colors.border,
     position: 'relative',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 2 },
+    shadowRadius: 6,
+    elevation: 2,
   },
   buttonPressed: {
-    opacity: 0.75,
-    transform: [{ scale: 0.96 }],
+    opacity: 0.78,
+    transform: [{ scale: 0.95 }],
   },
   cartBadge: {
     position: 'absolute',
-    top: -3,
-    right: -3,
+    top: -4,
+    right: -4,
     backgroundColor: Colors.primary,
     borderRadius: 10,
     minWidth: 18,
@@ -266,8 +326,8 @@ const styles = StyleSheet.create({
   },
   cartBadgeText: {
     color: '#FFF',
-    fontSize: 10,
-    fontWeight: '700',
+    fontSize: 9.5,
+    fontWeight: '800',
   },
   titleWrapper: {
     flex: 1,
@@ -285,38 +345,32 @@ const styles = StyleSheet.create({
   profileButton: {
     width: 40,
     height: 40,
-    borderRadius: 20,
+    borderRadius: 14,
     backgroundColor: Colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
     borderColor: Colors.border,
     overflow: 'hidden',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 2 },
+    shadowRadius: 6,
+    elevation: 2,
   },
   profileAvatarImg: {
     width: '100%',
     height: '100%',
-    borderRadius: 20,
-  },
-  notificationButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: Colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: Colors.border,
-    position: 'relative',
   },
   notificationDot: {
     position: 'absolute',
-    top: 9,
-    right: 9,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
+    top: 8,
+    right: 8,
+    width: 9,
+    height: 9,
+    borderRadius: 4.5,
     backgroundColor: Colors.primary,
+    borderWidth: 1.5,
+    borderColor: Colors.surface,
   },
   modalContainer: {
     flex: 1,

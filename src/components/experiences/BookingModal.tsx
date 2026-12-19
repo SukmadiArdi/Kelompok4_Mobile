@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import React, { useState } from 'react';
 import {
   Modal,
@@ -20,21 +21,21 @@ interface BookingModalProps {
   visible: boolean;
   experience: Experience | null;
   onClose: () => void;
-  onSuccess?: (bookingId: string) => void;
 }
 
 export const BookingModal: React.FC<BookingModalProps> = ({
   visible,
   experience,
   onClose,
-  onSuccess,
 }) => {
-  const { createBooking, isOnline } = useApp();
+  const { createBooking, isOnline, isStorageLoaded } = useApp();
   const { user, isAuthenticated } = useAuth();
 
   const [selectedDate, setSelectedDate] = useState<string>('Besok, 24 Okt');
   const [selectedSlot, setSelectedSlot] = useState<string>('');
   const [guestsCount, setGuestsCount] = useState<number>(2);
+  const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
   const [isSuccess, setIsSuccess] = useState<boolean>(false);
   const [confirmedBookingId, setConfirmedBookingId] = useState<string>('');
 
@@ -59,7 +60,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     }).format(price);
   };
 
-  const handleConfirm = () => {
+  const handleConfirm = async () => {
     if (!isOnline) {
       Alert.alert(
         'Perangkat Offline',
@@ -68,35 +69,47 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       return;
     }
 
-    const booking = createBooking(
-      experience,
-      selectedDate,
-      currentSlot,
-      guestsCount
-    );
-    setConfirmedBookingId(booking.id);
-    setIsSuccess(true);
+    if (isSaving) return;
+    setIsSaving(true);
+    setSaveError('');
+    try {
+      const booking = await createBooking(
+        experience,
+        selectedDate,
+        currentSlot,
+        guestsCount
+      );
+      setConfirmedBookingId(booking.id);
+      setIsSuccess(true);
 
-    // Kirim notifikasi nyata ke layar perangkat saat transaksi booking berhasil
-    triggerLocalNotification(
-      'E-Tiket Booking Diterbitkan! 🎟️',
-      `Jadwal ${experience.title} (${selectedDate} • ${currentSlot}) berhasil dikonfirmasi. Pemandu: ${experience.guide.name}.`,
-      {
-        screen: `/experience/${experience.id}`,
-        type: 'experience',
-        experienceId: experience.id,
-        bookingId: booking.id,
-      }
-    ).catch((err) => console.warn('[BookingModal] Gagal memicu notifikasi:', err));
-
-    if (onSuccess) {
-      onSuccess(booking.id);
+      // Kirim notifikasi nyata ke layar perangkat saat transaksi booking berhasil
+      triggerLocalNotification(
+        'E-Tiket Booking Diterbitkan! 🎟️',
+        `Jadwal ${experience.title} (${selectedDate} • ${currentSlot}) berhasil dikonfirmasi. Pemandu: ${experience.guide.name}.`,
+        {
+          screen: `/(tabs)/profile?ticketId=${booking.id}`,
+          type: 'experience',
+          experienceId: experience.id,
+          bookingId: booking.id,
+        }
+      ).catch((err) => console.warn('[BookingModal] Gagal memicu notifikasi:', err));
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : 'Booking gagal disimpan.');
+    } finally {
+      setIsSaving(false);
     }
   };
 
-  const handleFinish = () => {
+  const handleClose = () => {
+    if (isSaving) return;
+    setSaveError('');
     setIsSuccess(false);
     onClose();
+  };
+
+  const handleFinish = () => {
+    handleClose();
+    router.navigate({ pathname: '/(tabs)/profile', params: { ticketId: confirmedBookingId } });
   };
 
   return (
@@ -104,7 +117,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       animationType="slide"
       transparent={true}
       visible={visible}
-      onRequestClose={onClose}>
+      onRequestClose={handleClose}>
       <View style={styles.backdrop}>
         <View style={styles.sheetContainer}>
           <View style={styles.dragIndicator} />
@@ -117,7 +130,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 {experience.title}
               </Text>
             </View>
-            <Pressable onPress={onClose} style={styles.closeBtn} hitSlop={8}>
+            <Pressable onPress={handleClose} style={styles.closeBtn} hitSlop={8}>
               <Feather name="x" size={20} color={Colors.textSecondary} />
             </Pressable>
           </View>
@@ -130,9 +143,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
               </View>
               <Text style={styles.successTitle}>Booking Berhasil Dikonfirmasi!</Text>
               <Text style={styles.successDesc}>
-                Tiket dan rincian pemandu telah dikirim ke akun Anda. Pemandu{' '}
-                <Text style={{ fontWeight: '700' }}>{experience.guide.name}</Text> akan
-                menghubungi Anda sebelum jadwal dimulai.
+                E-tiket tersimpan di perangkat ini dan bisa dibuka kembali melalui Profil.
               </Text>
 
               <View style={styles.receiptCard}>
@@ -155,7 +166,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
               </View>
 
               <Pressable onPress={handleFinish} style={styles.confirmBtn}>
-                <Text style={styles.confirmBtnText}>Lihat di Riwayat Booking</Text>
+                <Text style={styles.confirmBtnText}>Lihat E-Tiket di Profil</Text>
               </Pressable>
             </View>
           ) : (
@@ -318,6 +329,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 )}
               </View>
               {/* Footer Summary & Action */}
+              {saveError ? <Text accessibilityRole="alert">{saveError}</Text> : null}
               <View style={styles.footerSummary}>
                 <View>
                   <Text style={styles.summaryLabel}>Total Pembayaran</Text>
@@ -328,6 +340,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 </View>
 
                 <Pressable
+                  disabled={isSaving || !isStorageLoaded}
                   onPress={handleConfirm}
                   style={({ pressed }) => [
                     styles.confirmBtn,
@@ -340,7 +353,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                     color="#FFF"
                   />
                   <Text style={styles.confirmBtnText}>
-                    {isOnline ? 'Konfirmasi' : 'Offline - Butuh Koneksi Internet'}
+                    {isSaving ? 'Menyimpan...' : isOnline ? 'Konfirmasi' : 'Offline - Butuh Koneksi Internet'}
                   </Text>
                   {isOnline && <Feather name="arrow-right" size={16} color="#FFF" />}
                 </Pressable>

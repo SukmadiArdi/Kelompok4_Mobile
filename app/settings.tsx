@@ -1,26 +1,22 @@
-import React, { useState } from 'react';
+import { showCoursework } from '@/src/constants/coursework';
+import React from 'react';
 import {
   View,
   Text,
   StyleSheet,
   ScrollView,
-  TextInput,
   TouchableOpacity,
   Switch,
-  Alert,
-  ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons, Feather } from '@expo/vector-icons';
+import { Ionicons } from '@expo/vector-icons';
 import { useColorScheme } from '@/components/useColorScheme';
 import { getThemeColors, isDarkTheme } from '@/src/constants/Theme';
 import { useApp } from '@/src/context/AppContext';
-import { useAuth } from '@/src/context/AuthContext';
 import { Header } from '@/src/components/common/Header';
 
 export default function SettingsScreen() {
   const systemScheme = useColorScheme();
-  const { user, updateProfile } = useAuth();
   const {
     userPreferences,
     updateUserPreferences,
@@ -31,39 +27,6 @@ export default function SettingsScreen() {
 
   const themeColors = getThemeColors(userPreferences.theme, systemScheme);
   const darkMode = isDarkTheme(userPreferences.theme, systemScheme);
-
-  const [draftName, setDraftName] = useState<string | null>(null);
-  const [draftBio, setDraftBio] = useState<string | null>(null);
-  const [isSaving, setIsSaving] = useState(false);
-
-  const nameInput = draftName ?? (user?.name || '');
-  const bioInput = draftBio ?? (user?.bio || '');
-
-  const handleSaveProfile = async () => {
-    if (!nameInput.trim()) {
-      Alert.alert('Validasi', 'Nama tampilan tidak boleh kosong.');
-      return;
-    }
-    setIsSaving(true);
-    try {
-      const res = await updateProfile({
-        name: nameInput.trim(),
-        bio: bioInput.trim(),
-      });
-      if (res.success) {
-        setDraftName(null);
-        setDraftBio(null);
-        Alert.alert(
-          'Profil Disimpan',
-          'Perubahan profil tersinkron di Home, Profile, dan Settings serta tersimpan persisten.'
-        );
-      } else {
-        Alert.alert('Gagal', res.message || 'Gagal memperbarui profil.');
-      }
-    } finally {
-      setIsSaving(false);
-    }
-  };
 
   const themeOptions: { key: 'light' | 'dark' | 'system'; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
     { key: 'light', label: 'Terang', icon: 'sunny-outline' },
@@ -89,77 +52,7 @@ export default function SettingsScreen() {
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}>
-        {/* 1. Sinkronisasi Profil Global (Task 01 & 02) */}
-        <View
-          style={[
-            styles.card,
-            { backgroundColor: themeColors.surface, borderColor: themeColors.border },
-          ]}>
-          <View style={styles.sectionHeader}>
-            <Ionicons name="person-circle-outline" size={20} color={themeColors.primary} />
-            <Text style={[styles.sectionTitle, { color: themeColors.text }]}>
-              Profil Global (AuthContext)
-            </Text>
-          </View>
-          <Text style={[styles.sectionDesc, { color: themeColors.textSecondary }]}>
-            Perubahan nama di sini langsung tersinkron ke halaman Home & Profil dan bertahan setelah aplikasi di-restart.
-          </Text>
-
-          <Text style={[styles.inputLabel, { color: themeColors.textSecondary }]}>
-            Nama Lengkap
-          </Text>
-          <TextInput
-            style={[
-              styles.input,
-              {
-                backgroundColor: themeColors.surfaceSubtle,
-                borderColor: themeColors.border,
-                color: themeColors.text,
-              },
-            ]}
-            value={nameInput}
-            onChangeText={setDraftName}
-            placeholder="Masukkan nama tampilan"
-            placeholderTextColor={themeColors.textMuted}
-          />
-
-          <Text style={[styles.inputLabel, { color: themeColors.textSecondary }]}>
-            Bio Singkat
-          </Text>
-          <TextInput
-            style={[
-              styles.input,
-              styles.textArea,
-              {
-                backgroundColor: themeColors.surfaceSubtle,
-                borderColor: themeColors.border,
-                color: themeColors.text,
-              },
-            ]}
-            value={bioInput}
-            onChangeText={setDraftBio}
-            placeholder="Ceritakan minat wisata budaya Anda..."
-            placeholderTextColor={themeColors.textMuted}
-            multiline
-          />
-
-          <TouchableOpacity
-            style={[styles.saveBtn, { backgroundColor: themeColors.primary }]}
-            onPress={handleSaveProfile}
-            disabled={isSaving}
-            activeOpacity={0.85}>
-            {isSaving ? (
-              <ActivityIndicator size="small" color="#FFF" />
-            ) : (
-              <>
-                <Feather name="check" size={16} color="#FFF" />
-                <Text style={styles.saveBtnText}>Simpan Profil</Text>
-              </>
-            )}
-          </TouchableOpacity>
-        </View>
-
-        {/* 2. Preferensi Tampilan & Bahasa (Task 02 - AsyncStorage Persistence) */}
+        {/* 1. Preferensi Tampilan & Bahasa (AsyncStorage Persistence) */}
         <View
           style={[
             styles.card,
@@ -168,12 +61,14 @@ export default function SettingsScreen() {
           <View style={styles.sectionHeader}>
             <Ionicons name="color-palette-outline" size={20} color={themeColors.primary} />
             <Text style={[styles.sectionTitle, { color: themeColors.text }]}>
-              Tema & Bahasa (AsyncStorage)
+              Tampilan dan Bahasa
             </Text>
           </View>
-          <Text style={[styles.sectionDesc, { color: themeColors.textSecondary }]}>
-            Status Hydration: {isStorageLoaded ? 'Terpulihkan dari AsyncStorage' : 'Memuat...'}
-          </Text>
+          {showCoursework && (
+            <Text style={[styles.sectionDesc, { color: themeColors.textSecondary }]}>
+              Status Hydration: {isStorageLoaded ? 'Terpulihkan dari AsyncStorage' : 'Memuat...'}
+            </Text>
+          )}
 
           <Text style={[styles.inputLabel, { color: themeColors.textSecondary }]}>
             Tema Aplikasi
@@ -284,49 +179,51 @@ export default function SettingsScreen() {
         </View>
 
         {/* 3. App Lifecycle Monitor (Task 03 - AppState) */}
-        <View
-          style={[
-            styles.card,
-            { backgroundColor: themeColors.surface, borderColor: themeColors.border },
-          ]}>
-          <View style={styles.sectionHeader}>
-            <Ionicons name="pulse-outline" size={20} color={themeColors.success} />
-            <Text style={[styles.sectionTitle, { color: themeColors.text }]}>
-              App Lifecycle (AppState)
+        {showCoursework && (
+          <View
+            style={[
+              styles.card,
+              { backgroundColor: themeColors.surface, borderColor: themeColors.border },
+            ]}>
+            <View style={styles.sectionHeader}>
+              <Ionicons name="pulse-outline" size={20} color={themeColors.success} />
+              <Text style={[styles.sectionTitle, { color: themeColors.text }]}>
+                App Lifecycle (AppState)
+              </Text>
+              <View
+                style={[
+                  styles.stateBadge,
+                  { backgroundColor: themeColors.successLight },
+                ]}>
+                <Text style={[styles.stateBadgeText, { color: themeColors.success }]}>
+                  {appState.toUpperCase()}
+                </Text>
+              </View>
+            </View>
+            <Text style={[styles.sectionDesc, { color: themeColors.textSecondary }]}>
+              Coba pindah ke aplikasi lain (background) lalu kembali ke LokalTrip (foreground). State & preferensi otomatis diamankan saat keluar.
             </Text>
-            <View
-              style={[
-                styles.stateBadge,
-                { backgroundColor: themeColors.successLight },
-              ]}>
-              <Text style={[styles.stateBadgeText, { color: themeColors.success }]}>
-                {appState.toUpperCase()}
-              </Text>
-            </View>
-          </View>
-          <Text style={[styles.sectionDesc, { color: themeColors.textSecondary }]}>
-            Coba pindah ke aplikasi lain (background) lalu kembali ke LokalTrip (foreground). State & preferensi otomatis diamankan saat keluar.
-          </Text>
 
-          {lifecycleLogs.map((item, idx) => (
-            <View
-              key={`${item.timestamp}-${idx}`}
-              style={[
-                styles.logRow,
-                {
-                  backgroundColor: themeColors.surfaceSubtle,
-                  borderColor: themeColors.border,
-                },
-              ]}>
-              <Text style={[styles.logState, { color: themeColors.primary }]}>
-                [{item.timestamp}] {item.state.toUpperCase()}
-              </Text>
-              <Text style={[styles.logAction, { color: themeColors.textSecondary }]}>
-                {item.action}
-              </Text>
-            </View>
-          ))}
-        </View>
+            {lifecycleLogs.map((item, idx) => (
+              <View
+                key={`${item.timestamp}-${idx}`}
+                style={[
+                  styles.logRow,
+                  {
+                    backgroundColor: themeColors.surfaceSubtle,
+                    borderColor: themeColors.border,
+                  },
+                ]}>
+                <Text style={[styles.logState, { color: themeColors.primary }]}>
+                  [{item.timestamp}] {item.state.toUpperCase()}
+                </Text>
+                <Text style={[styles.logAction, { color: themeColors.textSecondary }]}>
+                  {item.action}
+                </Text>
+              </View>
+            ))}
+          </View>
+        )}
       </ScrollView>
     </SafeAreaView>
   );
@@ -367,31 +264,6 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     marginBottom: 6,
     marginTop: 6,
-  },
-  input: {
-    borderWidth: 1,
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 14,
-  },
-  textArea: {
-    minHeight: 72,
-    textAlignVertical: 'top',
-  },
-  saveBtn: {
-    marginTop: 14,
-    borderRadius: 12,
-    paddingVertical: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-  },
-  saveBtnText: {
-    color: '#FFF',
-    fontSize: 14,
-    fontWeight: '700',
   },
   pillRow: {
     flexDirection: 'row',

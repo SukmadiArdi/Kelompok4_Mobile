@@ -1,3 +1,4 @@
+import { showCoursework } from '@/src/constants/coursework';
 import React, { useState } from 'react';
 import {
   View,
@@ -14,6 +15,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons, Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { Colors, Typography, Spacing, BorderRadius } from '@/src/constants/Theme';
+import { BrandLogo } from '@/src/components/common/BrandLogo';
 import { useAuth } from '@/src/context/AuthContext';
 import { getSupabaseStatus } from '@/src/services/supabaseClient';
 
@@ -69,22 +71,24 @@ export default function LoginScreen() {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.keyboardView}>
         {/* Header bar */}
-        <View style={styles.topBar}>
-          <View style={styles.guardBadge}>
-            <Ionicons name="lock-closed" size={14} color={Colors.primary} />
-            <Text style={styles.guardBadgeText}>Protected Access</Text>
+        {showCoursework && (
+          <View style={styles.topBar}>
+            <View style={styles.guardBadge}>
+              <Ionicons name="lock-closed" size={14} color={Colors.primary} />
+              <Text style={styles.guardBadgeText}>Protected Access</Text>
+            </View>
+            <View style={styles.providerBadge}>
+              <Ionicons
+                name={supabaseStatus.isLive ? 'cloud-done' : 'shield-checkmark'}
+                size={14}
+                color={supabaseStatus.isLive ? Colors.ocean : Colors.secondary}
+              />
+              <Text style={styles.providerBadgeText}>
+                {supabaseStatus.isLive ? 'Supabase Auth' : 'Mode Demo & Lokal'}
+              </Text>
+            </View>
           </View>
-          <View style={styles.providerBadge}>
-            <Ionicons
-              name={supabaseStatus.isLive ? 'cloud-done' : 'shield-checkmark'}
-              size={14}
-              color={supabaseStatus.isLive ? Colors.ocean : Colors.secondary}
-            />
-            <Text style={styles.providerBadgeText}>
-              {supabaseStatus.isLive ? 'Supabase Auth' : 'Mode Demo & Lokal'}
-            </Text>
-          </View>
-        </View>
+        )}
 
         <ScrollView
           showsVerticalScrollIndicator={false}
@@ -92,9 +96,7 @@ export default function LoginScreen() {
           keyboardShouldPersistTaps="handled">
           {/* Logo & Headline */}
           <View style={styles.brandHero}>
-            <View style={styles.logoCircle}>
-              <Ionicons name="compass" size={36} color={Colors.surface} />
-            </View>
+            <BrandLogo size={76} borderRadius={22} style={styles.logoCircle} />
             <Text style={styles.appTitle}>LokalTrip</Text>
             <Text style={styles.tagline}>Jelajahi Cerita, Rasa, dan Jiwa Nusantara</Text>
           </View>
@@ -190,25 +192,29 @@ export default function LoginScreen() {
               )}
             </TouchableOpacity>
 
-            {/* Divider */}
-            <View style={styles.dividerRow}>
-              <View style={styles.dividerLine} />
-              <Text style={styles.dividerText}>ATAU</Text>
-              <View style={styles.dividerLine} />
-            </View>
+            {showCoursework && (
+              <>
+                {/* Divider */}
+                <View style={styles.dividerRow}>
+                  <View style={styles.dividerLine} />
+                  <Text style={styles.dividerText}>ATAU</Text>
+                  <View style={styles.dividerLine} />
+                </View>
 
-            {/* Quick Demo Login Button */}
-            <TouchableOpacity
-              style={styles.demoBtn}
-              onPress={handleDemoLogin}
-              disabled={submitting || isLoading}
-              activeOpacity={0.85}>
-              <MaterialCommunityIcons name="lightning-bolt" size={20} color={Colors.accent} />
-              <Text style={styles.demoBtnText}>Masuk Cepat (Akun Demo)</Text>
-            </TouchableOpacity>
-            <Text style={styles.demoHint}>
-              Demo user: Arya Wibowo (arya.wibowo@lokaltrip.id / password123)
-            </Text>
+                {/* Quick Demo Login Button */}
+                <TouchableOpacity
+                  style={styles.demoBtn}
+                  onPress={handleDemoLogin}
+                  disabled={submitting || isLoading}
+                  activeOpacity={0.85}>
+                  <MaterialCommunityIcons name="lightning-bolt" size={20} color={Colors.accent} />
+                  <Text style={styles.demoBtnText}>Masuk Cepat (Akun Demo)</Text>
+                </TouchableOpacity>
+                <Text style={styles.demoHint}>
+                  Demo user: Arya Wibowo (arya.wibowo@lokaltrip.id / password123)
+                </Text>
+              </>
+            )}
           </View>
 
           {/* Footer Register Link */}
@@ -279,18 +285,14 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.lg,
   },
   logoCircle: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    backgroundColor: Colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
     marginBottom: Spacing.sm,
-    shadowColor: Colors.primary,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    shadowColor: Colors.text,
     shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.3,
-    shadowRadius: 10,
-    elevation: 6,
+    shadowOpacity: 0.12,
+    shadowRadius: 12,
+    elevation: 4,
   },
   appTitle: {
     fontSize: Typography.sizes.xxl,

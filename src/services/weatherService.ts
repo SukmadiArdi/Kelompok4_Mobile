@@ -1,11 +1,11 @@
 import {
   DailyForecastItem,
   DestinationWeather,
+  HiddenGem,
   NusantaraDestinationPoint,
   OpenMeteoApiResponse,
   WeatherServiceResponse,
 } from '../types';
-import { delay } from '../utils/delay';
 
 const OPEN_METEO_BASE_URL = 'https://api.open-meteo.com/v1/forecast';
 
@@ -16,6 +16,44 @@ export const NUSANTARA_WEATHER_DESTINATIONS: NusantaraDestinationPoint[] = [
   { id: 'dest-banyuwangi', name: 'Banyuwangi', region: 'Jawa Timur', lat: -8.2192, lng: 114.3691 },
   { id: 'dest-toraja', name: 'Toraja Utara', region: 'Sulawesi', lat: -2.9718, lng: 119.8988 },
 ];
+
+export function getWeatherDestinations(gems: HiddenGem[]): NusantaraDestinationPoint[] {
+  const points = [...NUSANTARA_WEATHER_DESTINATIONS];
+  const names = new Set(points.map((point) => point.name.toLowerCase()));
+  for (const gem of gems) {
+    const name = gem.city?.trim();
+    const key = name?.toLowerCase();
+    if (!name || !key || names.has(key) || !gem.mapCoords) continue;
+    const { lat, lng } = gem.mapCoords;
+    if (!Number.isFinite(lat) || Math.abs(lat) > 90 || !Number.isFinite(lng) || Math.abs(lng) > 180) continue;
+    points.push({ id: `city-${key}`, name, region: gem.province, lat, lng });
+    names.add(key);
+  }
+  return points;
+}
+
+interface GeocodingResult {
+  id: number;
+  name: string;
+  admin1?: string;
+  admin2?: string;
+  latitude: number;
+  longitude: number;
+}
+
+export async function searchWeatherLocations(name: string, signal: AbortSignal): Promise<NusantaraDestinationPoint[]> {
+  const params = new URLSearchParams({ name, countryCode: 'ID', language: 'id', count: '8' });
+  const response = await fetch(`https://geocoding-api.open-meteo.com/v1/search?${params}`, { signal });
+  if (!response.ok) throw new Error('Gagal mencari lokasi.');
+  const data: { results?: GeocodingResult[] } = await response.json();
+  return (data.results ?? []).map((place) => ({
+    id: `geo-${place.id}`,
+    name: place.name,
+    region: [place.admin2, place.admin1].filter(Boolean).join(', '),
+    lat: place.latitude,
+    lng: place.longitude,
+  }));
+}
 
 export function mapWeatherCodeToInfo(code: number): {
   label: string;
@@ -116,21 +154,22 @@ export function validateCoordinatesPromise(
 export function fetchWeatherWithPromise(
   lat: number,
   lng: number,
-  destinationName: string
+  destinationName: string,
+  signal?: AbortSignal
 ): Promise<DestinationWeather> {
   const queryParams = new URLSearchParams({
     latitude: String(lat),
     longitude: String(lng),
     current: 'temperature_2m,relative_humidity_2m,wind_speed_10m,weather_code',
     daily: 'temperature_2m_max,temperature_2m_min,precipitation_probability_max',
-    timezone: 'Asia/Jakarta',
+    timezone: 'auto',
     forecast_days: '3',
   });
 
   const endpointUrl = `${OPEN_METEO_BASE_URL}?${queryParams.toString()}`;
 
   return new Promise<DestinationWeather>((resolve, reject) => {
-    fetch(endpointUrl)
+    fetch(endpointUrl, { signal })
       .then((response) => {
         if (!response.ok) {
           reject(new Error(`Gagal mengambil data cuaca (HTTP ${response.status})`));
@@ -167,15 +206,16 @@ export function fetchWeatherWithPromise(
 export async function fetchDestinationWeather(
   lat: number,
   lng: number,
-  destinationName: string
+  destinationName: string,
+  signal?: AbortSignal
 ): Promise<WeatherServiceResponse<DestinationWeather>> {
   try {
     const coords = await validateCoordinatesPromise(lat, lng);
-    await delay(200);
     const weatherData = await fetchWeatherWithPromise(
       coords.lat,
       coords.lng,
-      destinationName
+      destinationName,
+      signal
     );
 
     return {

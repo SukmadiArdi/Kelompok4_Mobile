@@ -1,3 +1,4 @@
+import { showCoursework } from '@/src/constants/coursework';
 import { useFonts } from 'expo-font';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider, useRootNavigationState, useRouter, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
@@ -9,8 +10,9 @@ import 'react-native-reanimated';
 import { useColorScheme } from '@/components/useColorScheme';
 import { AppProvider, useApp } from '@/src/context/AppContext';
 import { AuthProvider, useAuth } from '@/src/context/AuthContext';
-import { Colors, getThemeColors, isDarkTheme } from '@/src/constants/Theme';
+import { getThemeColors, isDarkTheme } from '@/src/constants/Theme';
 import { useNotificationResponse } from '@/hooks/useNotificationResponse';
+import { BrandLogo } from '@/src/components/common/BrandLogo';
 import { configureForegroundNotificationHandler } from '@/src/services/pushNotificationService';
 
 export {
@@ -97,9 +99,17 @@ function RootLayoutNav({ fontsLoaded }: { fontsLoaded: boolean }) {
           justifyContent: 'center',
           alignItems: 'center',
           backgroundColor: themeColors.background,
-          gap: 12,
+          gap: 14,
         }}>
-        <ActivityIndicator size="large" color={themeColors.primary} />
+        <BrandLogo
+          size={88}
+          borderRadius={24}
+          style={{ borderWidth: 1, borderColor: themeColors.border }}
+        />
+        <Text style={{ color: themeColors.text, fontSize: 22, fontWeight: '800', letterSpacing: -0.5 }}>
+          Lokal<Text style={{ color: themeColors.primary }}>Trip</Text>
+        </Text>
+        <ActivityIndicator size="small" color={themeColors.primary} />
         <Text style={{ color: themeColors.textSecondary, fontSize: 13, fontWeight: '600' }}>
           Memverifikasi sesi aman...
         </Text>
@@ -188,27 +198,29 @@ function RootLayoutNav({ fontsLoaded }: { fontsLoaded: boolean }) {
             title: 'Tentang LokalTrip',
           }}
         />
-        <Stack.Screen
-          name="docs/index"
-          options={{
-            headerShown: true,
-            title: 'Dokumentasi Modul 2',
-          }}
-        />
-        <Stack.Screen
-          name="docs/[...slug]"
-          options={{
-            headerShown: true,
-            title: 'Detail Materi',
-          }}
-        />
-        <Stack.Screen
-          name="notifications"
-          options={{
-            headerShown: false,
-            animation: 'slide_from_right',
-          }}
-        />
+        <Stack.Protected guard={showCoursework}>
+          <Stack.Screen
+            name="docs/index"
+            options={{
+              headerShown: true,
+              title: 'Dokumentasi Modul 2',
+            }}
+          />
+          <Stack.Screen
+            name="docs/[...slug]"
+            options={{
+              headerShown: true,
+              title: 'Detail Materi',
+            }}
+          />
+          <Stack.Screen
+            name="notifications"
+            options={{
+              headerShown: false,
+              animation: 'slide_from_right',
+            }}
+          />
+        </Stack.Protected>
       </Stack>
     </ThemeProvider>
   );

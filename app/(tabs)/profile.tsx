@@ -1,3 +1,4 @@
+import { showCoursework } from '@/src/constants/coursework';
 import React, { useState } from 'react';
 import {
   View,
@@ -14,16 +15,18 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons, Feather, MaterialCommunityIcons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useColorScheme } from '@/components/useColorScheme';
-import { Colors, getThemeColors } from '@/src/constants/Theme';
+import { Colors, getThemeColors, isDarkTheme } from '@/src/constants/Theme';
 import { useApp } from '@/src/context/AppContext';
 import { useAuth } from '@/src/context/AuthContext';
+import { useTabBarBottomOffset } from '@/src/components/navigation/CustomTabBar';
 import { Header } from '@/src/components/common/Header';
 import { getSupabaseStatus } from '@/src/services/supabaseClient';
 import { GemCard } from '@/src/components/map/GemCard';
 import { StorageManagerView } from '@/src/components/profile/StorageManagerView';
 import { DeviceNotificationView } from '@/src/components/profile/DeviceNotificationView';
+import { ETicketView, getBookingStatusMeta } from '@/src/components/profile/ETicketView';
 import { imagePickerService, ImagePickerResult } from '@/src/services/imagePickerService';
 import { hybridStorageService } from '@/src/services/hybridStorageService';
 import { ImageSourcePickerModal } from '@/src/components/common/ImageSourcePickerModal';
@@ -32,7 +35,11 @@ export default function ProfileScreen() {
   const systemScheme = useColorScheme();
   const { bookings, gems, savedGemIds, isOnline, userPreferences } = useApp();
   const { user, session, isAuthenticated, isLoading: isAuthLoading, logout, loginDemo, updateProfile } = useAuth();
+  const darkMode = isDarkTheme(userPreferences.theme, systemScheme);
   const themeColors = getThemeColors(userPreferences.theme, systemScheme);
+  const tabBarOffset = useTabBarBottomOffset();
+  const { ticketId } = useLocalSearchParams<{ ticketId?: string }>();
+  const ticket = bookings.find((booking) => booking.id === ticketId);
 
   const [activeTab, setActiveTab] = useState<'bookings' | 'saved' | 'storage' | 'cloud' | 'notifications'>('bookings');
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -59,8 +66,8 @@ export default function ProfileScreen() {
 
         if (isOnline && uploadRes.provider === 'supabase') {
           Alert.alert(
-            'Profil Diperbarui ke Server ☁️',
-            'Foto profil berhasil diunggah ke Supabase Cloud Storage dan profil berhasil diperbarui ke Server.'
+            'Profil Diperbarui',
+            'Foto profil Anda berhasil disimpan.'
           );
         } else {
           Alert.alert(
@@ -179,13 +186,36 @@ export default function ProfileScreen() {
     );
   };
 
+  if (ticket) {
+    return (
+      <SafeAreaView
+        edges={['top']}
+        style={[styles.safeArea, { backgroundColor: themeColors.background }]}>
+        <ETicketView
+          ticket={ticket}
+          themeColors={themeColors}
+          darkMode={darkMode}
+          onBack={() => {
+            setActiveTab('bookings');
+            router.setParams({ ticketId: '' });
+          }}
+        />
+      </SafeAreaView>
+    );
+  }
+
   return (
-    <SafeAreaView style={[styles.safeArea, { backgroundColor: themeColors.background }]}>
-      <Header title="Profil Saya" showBack={false} />
+    <SafeAreaView
+      edges={['top']}
+      style={[styles.safeArea, { backgroundColor: themeColors.background }]}>
+      <Header title="Profil Saya" showBack={false} showProfile={false} />
 
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.scrollContent}>
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingBottom: tabBarOffset + 24 },
+        ]}>
         
         {/* State 1: Authenticated User */}
         {isAuthenticated && user ? (
@@ -307,11 +337,15 @@ export default function ProfileScreen() {
                 <Text style={[styles.statVal, { color: themeColors.text }]}>{savedGemIds.length}</Text>
                 <Text style={[styles.statLbl, { color: themeColors.textSecondary }]}>Gems Disimpan</Text>
               </View>
-              <View style={[styles.statDivider, { backgroundColor: themeColors.border }]} />
-              <View style={styles.statCol}>
-                <Text style={[styles.statVal, { color: themeColors.text }]}>{user.provider === 'supabase' || user.provider === 'firebase' ? 'Cloud' : 'Lokal'}</Text>
-                <Text style={[styles.statLbl, { color: themeColors.textSecondary }]}>Sesi Auth</Text>
-              </View>
+              {showCoursework && (
+                <>
+                  <View style={[styles.statDivider, { backgroundColor: themeColors.border }]} />
+                  <View style={styles.statCol}>
+                    <Text style={[styles.statVal, { color: themeColors.text }]}>{user.provider === 'supabase' || user.provider === 'firebase' ? 'Cloud' : 'Lokal'}</Text>
+                    <Text style={[styles.statLbl, { color: themeColors.textSecondary }]}>Sesi Auth</Text>
+                  </View>
+                </>
+              )}
             </View>
           </>
         ) : (
@@ -347,15 +381,17 @@ export default function ProfileScreen() {
               </TouchableOpacity>
             </View>
 
-            <TouchableOpacity
-              style={styles.guestDemoBtn}
-              onPress={async () => {
-                await loginDemo();
-              }}
-              activeOpacity={0.8}>
-              <MaterialCommunityIcons name="lightning-bolt" size={16} color={Colors.accent} />
-              <Text style={styles.guestDemoBtnText}>Masuk Cepat sebagai Demo (Arya Wibowo)</Text>
-            </TouchableOpacity>
+            {showCoursework && (
+              <TouchableOpacity
+                style={styles.guestDemoBtn}
+                onPress={async () => {
+                  await loginDemo();
+                }}
+                activeOpacity={0.8}>
+                <MaterialCommunityIcons name="lightning-bolt" size={16} color={Colors.accent} />
+                <Text style={styles.guestDemoBtnText}>Masuk Cepat sebagai Demo (Arya Wibowo)</Text>
+              </TouchableOpacity>
+            )}
           </View>
         )}
 
@@ -367,31 +403,46 @@ export default function ProfileScreen() {
           style={styles.tabScrollView}>
           <TouchableOpacity
             onPress={() => setActiveTab('bookings')}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: activeTab === 'bookings' }}
             style={[
               styles.tabPill,
-              activeTab === 'bookings' && styles.tabPillActive,
+              {
+                backgroundColor: darkMode ? themeColors.surfaceSubtle : '#F1F5F9',
+                borderColor: darkMode ? themeColors.border : '#E2E8F0',
+              },
+              activeTab === 'bookings' && [
+                styles.tabPillActive,
+                {
+                  backgroundColor: themeColors.surface,
+                  borderColor: themeColors.primary,
+                },
+              ],
             ]}
-            activeOpacity={0.75}>
+            activeOpacity={0.78}>
             <Ionicons
-              name="ticket-outline"
+              name={activeTab === 'bookings' ? 'ticket' : 'ticket-outline'}
               size={15}
-              color={activeTab === 'bookings' ? Colors.primary : Colors.textSecondary}
+              color={activeTab === 'bookings' ? themeColors.primary : themeColors.textSecondary}
             />
             <Text
               style={[
                 styles.tabPillText,
-                activeTab === 'bookings' && styles.tabPillTextActive,
+                { color: themeColors.textSecondary },
+                activeTab === 'bookings' && { color: themeColors.primary, fontWeight: '700' },
               ]}>
               Booking
             </Text>
             <View
               style={[
                 styles.tabCountBadge,
-                activeTab === 'bookings' && styles.tabCountBadgeActive,
+                { backgroundColor: darkMode ? themeColors.border : '#E2E8F0' },
+                activeTab === 'bookings' && { backgroundColor: themeColors.primary },
               ]}>
               <Text
                 style={[
                   styles.tabCountText,
+                  { color: themeColors.textSecondary },
                   activeTab === 'bookings' && styles.tabCountTextActive,
                 ]}>
                 {bookings.length}
@@ -401,31 +452,46 @@ export default function ProfileScreen() {
 
           <TouchableOpacity
             onPress={() => setActiveTab('saved')}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: activeTab === 'saved' }}
             style={[
               styles.tabPill,
-              activeTab === 'saved' && styles.tabPillActive,
+              {
+                backgroundColor: darkMode ? themeColors.surfaceSubtle : '#F1F5F9',
+                borderColor: darkMode ? themeColors.border : '#E2E8F0',
+              },
+              activeTab === 'saved' && [
+                styles.tabPillActive,
+                {
+                  backgroundColor: themeColors.surface,
+                  borderColor: themeColors.primary,
+                },
+              ],
             ]}
-            activeOpacity={0.75}>
+            activeOpacity={0.78}>
             <Ionicons
-              name="bookmark-outline"
+              name={activeTab === 'saved' ? 'bookmark' : 'bookmark-outline'}
               size={15}
-              color={activeTab === 'saved' ? Colors.primary : Colors.textSecondary}
+              color={activeTab === 'saved' ? themeColors.primary : themeColors.textSecondary}
             />
             <Text
               style={[
                 styles.tabPillText,
-                activeTab === 'saved' && styles.tabPillTextActive,
+                { color: themeColors.textSecondary },
+                activeTab === 'saved' && { color: themeColors.primary, fontWeight: '700' },
               ]}>
               Tersimpan
             </Text>
             <View
               style={[
                 styles.tabCountBadge,
-                activeTab === 'saved' && styles.tabCountBadgeActive,
+                { backgroundColor: darkMode ? themeColors.border : '#E2E8F0' },
+                activeTab === 'saved' && { backgroundColor: themeColors.primary },
               ]}>
               <Text
                 style={[
                   styles.tabCountText,
+                  { color: themeColors.textSecondary },
                   activeTab === 'saved' && styles.tabCountTextActive,
                 ]}>
                 {savedGems.length}
@@ -433,139 +499,315 @@ export default function ProfileScreen() {
             </View>
           </TouchableOpacity>
 
-          <TouchableOpacity
-            onPress={() => setActiveTab('storage')}
-            style={[
-              styles.tabPill,
-              activeTab === 'storage' && styles.tabPillActive,
-            ]}
-            activeOpacity={0.75}>
-            <Ionicons
-              name="server-outline"
-              size={15}
-              color={activeTab === 'storage' ? Colors.primary : Colors.textSecondary}
-            />
-            <Text
-              style={[
-                styles.tabPillText,
-                activeTab === 'storage' && styles.tabPillTextActive,
-              ]}>
-              Penyimpanan
-            </Text>
-          </TouchableOpacity>
+          {showCoursework && (
+            <>
+              <TouchableOpacity
+                onPress={() => setActiveTab('storage')}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: activeTab === 'storage' }}
+                style={[
+                  styles.tabPill,
+                  {
+                    backgroundColor: darkMode ? themeColors.surfaceSubtle : '#F1F5F9',
+                    borderColor: darkMode ? themeColors.border : '#E2E8F0',
+                  },
+                  activeTab === 'storage' && [
+                    styles.tabPillActive,
+                    {
+                      backgroundColor: themeColors.surface,
+                      borderColor: themeColors.primary,
+                    },
+                  ],
+                ]}
+                activeOpacity={0.78}>
+                <Ionicons
+                  name={activeTab === 'storage' ? 'server' : 'server-outline'}
+                  size={15}
+                  color={activeTab === 'storage' ? themeColors.primary : themeColors.textSecondary}
+                />
+                <Text
+                  style={[
+                    styles.tabPillText,
+                    { color: themeColors.textSecondary },
+                    activeTab === 'storage' && { color: themeColors.primary, fontWeight: '700' },
+                  ]}>
+                  Penyimpanan
+                </Text>
+              </TouchableOpacity>
 
-          <TouchableOpacity
-            onPress={() => setActiveTab('cloud')}
-            style={[
-              styles.tabPill,
-              activeTab === 'cloud' && styles.tabPillActive,
-            ]}
-            activeOpacity={0.75}>
-            <Ionicons
-              name="cloud-done-outline"
-              size={15}
-              color={activeTab === 'cloud' ? Colors.primary : Colors.textSecondary}
-            />
-            <Text
-              style={[
-                styles.tabPillText,
-                activeTab === 'cloud' && styles.tabPillTextActive,
-              ]}>
-              Status Cloud & Auth
-            </Text>
-            <View
-              style={[
-                styles.liveStatusDot,
-                { backgroundColor: supabaseStatus.isLive ? '#10B981' : '#F59E0B' },
-              ]}
-            />
-          </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => setActiveTab('cloud')}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: activeTab === 'cloud' }}
+                style={[
+                  styles.tabPill,
+                  {
+                    backgroundColor: darkMode ? themeColors.surfaceSubtle : '#F1F5F9',
+                    borderColor: darkMode ? themeColors.border : '#E2E8F0',
+                  },
+                  activeTab === 'cloud' && [
+                    styles.tabPillActive,
+                    {
+                      backgroundColor: themeColors.surface,
+                      borderColor: themeColors.primary,
+                    },
+                  ],
+                ]}
+                activeOpacity={0.78}>
+                <Ionicons
+                  name={activeTab === 'cloud' ? 'cloud-done' : 'cloud-done-outline'}
+                  size={15}
+                  color={activeTab === 'cloud' ? themeColors.primary : themeColors.textSecondary}
+                />
+                <Text
+                  style={[
+                    styles.tabPillText,
+                    { color: themeColors.textSecondary },
+                    activeTab === 'cloud' && { color: themeColors.primary, fontWeight: '700' },
+                  ]}>
+                  Status Cloud & Auth
+                </Text>
+                <View
+                  style={[
+                    styles.liveStatusDot,
+                    { backgroundColor: supabaseStatus.isLive ? '#10B981' : '#F59E0B' },
+                  ]}
+                />
+              </TouchableOpacity>
 
-          <TouchableOpacity
-            onPress={() => setActiveTab('notifications')}
-            style={[
-              styles.tabPill,
-              activeTab === 'notifications' && styles.tabPillActive,
-            ]}
-            activeOpacity={0.75}>
-            <Ionicons
-              name="notifications-outline"
-              size={15}
-              color={activeTab === 'notifications' ? Colors.primary : Colors.textSecondary}
-            />
-            <Text
-              style={[
-                styles.tabPillText,
-                activeTab === 'notifications' && styles.tabPillTextActive,
-              ]}>
-              Notifikasi (W11)
-            </Text>
-            <View
-              style={[
-                styles.liveStatusDot,
-                { backgroundColor: Colors.primary },
-              ]}
-            />
-          </TouchableOpacity>
+              <TouchableOpacity
+                onPress={() => setActiveTab('notifications')}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: activeTab === 'notifications' }}
+                style={[
+                  styles.tabPill,
+                  {
+                    backgroundColor: darkMode ? themeColors.surfaceSubtle : '#F1F5F9',
+                    borderColor: darkMode ? themeColors.border : '#E2E8F0',
+                  },
+                  activeTab === 'notifications' && [
+                    styles.tabPillActive,
+                    {
+                      backgroundColor: themeColors.surface,
+                      borderColor: themeColors.primary,
+                    },
+                  ],
+                ]}
+                activeOpacity={0.78}>
+                <Ionicons
+                  name={activeTab === 'notifications' ? 'notifications' : 'notifications-outline'}
+                  size={15}
+                  color={activeTab === 'notifications' ? themeColors.primary : themeColors.textSecondary}
+                />
+                <Text
+                  style={[
+                    styles.tabPillText,
+                    { color: themeColors.textSecondary },
+                    activeTab === 'notifications' && { color: themeColors.primary, fontWeight: '700' },
+                  ]}>
+                  Notifikasi (W11)
+                </Text>
+                <View
+                  style={[
+                    styles.liveStatusDot,
+                    { backgroundColor: themeColors.primary },
+                  ]}
+                />
+              </TouchableOpacity>
+            </>
+          )}
         </ScrollView>
 
         {/* Tab 1: Bookings */}
         {activeTab === 'bookings' && (
           <View style={styles.sectionBody}>
             {bookings.length > 0 ? (
-              bookings.map((b) => (
-                <View key={b.id} style={styles.bookingCard}>
-                  <View style={styles.bookingHeader}>
-                    <View style={styles.bookingIdCol}>
-                      <Text style={styles.bookingId}>ID: {b.id.toUpperCase()}</Text>
-                      <Text style={styles.bookingDate}>Dipesan pada {b.createdAt}</Text>
-                    </View>
-                    <View style={styles.statusBadge}>
-                      <Text style={styles.statusText}>{b.status}</Text>
-                    </View>
-                  </View>
-
-                  <View style={styles.bookingMain}>
-                    <Image source={{ uri: b.experienceImage }} style={styles.bookingImg} />
-                    <View style={styles.bookingInfo}>
-                      <Text style={styles.bookingTitle} numberOfLines={2}>
-                        {b.experienceTitle}
-                      </Text>
-                      <View style={styles.bookingMetaRow}>
-                        <Ionicons name="calendar-outline" size={14} color={Colors.textSecondary} />
-                        <Text style={styles.bookingMetaText}>{b.date}</Text>
+              bookings.map((b) => {
+                const statusMeta = getBookingStatusMeta(b.status, themeColors);
+                return (
+                  <View
+                    key={b.id}
+                    style={[
+                      styles.bookingCard,
+                      {
+                        backgroundColor: themeColors.surface,
+                        borderColor: themeColors.border,
+                      },
+                    ]}>
+                    <View
+                      style={[
+                        styles.bookingHeader,
+                        { borderBottomColor: themeColors.borderLight },
+                      ]}>
+                      <View style={styles.bookingIdCol}>
+                        <Text style={[styles.bookingId, { color: themeColors.text }]}>
+                          ID: {b.id.toUpperCase()}
+                        </Text>
+                        <Text
+                          style={[
+                            styles.bookingDate,
+                            { color: themeColors.textSecondary },
+                          ]}>
+                          Dipesan pada {b.createdAt}
+                        </Text>
                       </View>
-                      <View style={styles.bookingMetaRow}>
-                        <Ionicons name="time-outline" size={14} color={Colors.textSecondary} />
-                        <Text style={styles.bookingMetaText}>{b.timeSlot} WIB</Text>
-                      </View>
-                      <View style={styles.bookingMetaRow}>
-                        <Ionicons name="people-outline" size={14} color={Colors.textSecondary} />
-                        <Text style={styles.bookingMetaText}>
-                          {b.guestsCount} Peserta (Pemandu: {b.guideName})
+                      <View
+                        style={[
+                          styles.statusBadge,
+                          { backgroundColor: statusMeta.bgColor },
+                        ]}>
+                        <Ionicons
+                          name={statusMeta.icon}
+                          size={12}
+                          color={statusMeta.textColor}
+                        />
+                        <Text
+                          style={[
+                            styles.statusText,
+                            { color: statusMeta.textColor },
+                          ]}>
+                          {statusMeta.label}
                         </Text>
                       </View>
                     </View>
-                  </View>
 
-                  <View style={styles.bookingFooter}>
-                    <View>
-                      <Text style={styles.totalPriceLabel}>Total Pembayaran</Text>
-                      <Text style={styles.totalPriceVal}>{formatPrice(b.totalPrice)}</Text>
+                    <View style={styles.bookingMain}>
+                      <Image
+                        source={{ uri: b.experienceImage }}
+                        style={[
+                          styles.bookingImg,
+                          { backgroundColor: themeColors.surfaceSubtle },
+                        ]}
+                      />
+                      <View style={styles.bookingInfo}>
+                        <Text
+                          style={[styles.bookingTitle, { color: themeColors.text }]}
+                          numberOfLines={2}>
+                          {b.experienceTitle}
+                        </Text>
+                        <View style={styles.bookingMetaRow}>
+                          <Ionicons
+                            name="calendar-outline"
+                            size={13}
+                            color={themeColors.primary}
+                          />
+                          <Text
+                            style={[
+                              styles.bookingMetaText,
+                              { color: themeColors.textSecondary },
+                            ]}>
+                            {b.date} · {b.timeSlot}
+                          </Text>
+                        </View>
+                        <View style={styles.bookingMetaRow}>
+                          <Ionicons
+                            name="location-outline"
+                            size={13}
+                            color={themeColors.textSecondary}
+                          />
+                          <Text
+                            style={[
+                              styles.bookingMetaText,
+                              { color: themeColors.textSecondary },
+                            ]}
+                            numberOfLines={1}>
+                            {b.location}
+                          </Text>
+                        </View>
+                        <View style={styles.bookingMetaRow}>
+                          <Ionicons
+                            name="people-outline"
+                            size={13}
+                            color={themeColors.textSecondary}
+                          />
+                          <Text
+                            style={[
+                              styles.bookingMetaText,
+                              { color: themeColors.textSecondary },
+                            ]}
+                            numberOfLines={1}>
+                            {b.guestsCount} Peserta · {b.guideName}
+                          </Text>
+                        </View>
+                      </View>
                     </View>
 
-                    <View style={styles.qrSimulator}>
-                      <MaterialCommunityIcons name="qrcode" size={24} color={Colors.text} />
-                      <Text style={styles.qrText}>E-Tiket Siap</Text>
+                    <View
+                      style={[
+                        styles.bookingFooter,
+                        { borderTopColor: themeColors.borderLight },
+                      ]}>
+                      <View>
+                        <Text
+                          style={[
+                            styles.totalPriceLabel,
+                            { color: themeColors.textSecondary },
+                          ]}>
+                          Total Pembayaran
+                        </Text>
+                        <Text
+                          style={[
+                            styles.totalPriceVal,
+                            { color: themeColors.primary },
+                          ]}>
+                          {formatPrice(b.totalPrice)}
+                        </Text>
+                      </View>
+
+                      <TouchableOpacity
+                        accessibilityRole="button"
+                        onPress={() => router.setParams({ ticketId: b.id })}
+                        activeOpacity={0.8}
+                        style={[
+                          styles.qrSimulator,
+                          {
+                            backgroundColor: themeColors.primaryLight,
+                            borderColor: darkMode
+                              ? themeColors.primaryDark
+                              : '#FFD5CB',
+                          },
+                        ]}>
+                        <Ionicons
+                          name="ticket-outline"
+                          size={15}
+                          color={themeColors.primary}
+                        />
+                        <Text
+                          style={[styles.qrText, { color: themeColors.primary }]}>
+                          Buka E-Tiket
+                        </Text>
+                        <Ionicons
+                          name="chevron-forward"
+                          size={14}
+                          color={themeColors.primary}
+                        />
+                      </TouchableOpacity>
                     </View>
                   </View>
-                </View>
-              ))
+                );
+              })
             ) : (
-              <View style={styles.emptyState}>
-                <Ionicons name="calendar-outline" size={48} color={Colors.textMuted} />
-                <Text style={styles.emptyTitle}>Belum ada riwayat booking</Text>
-                <Text style={styles.emptySubtitle}>
+              <View
+                style={[
+                  styles.emptyState,
+                  {
+                    backgroundColor: themeColors.surface,
+                    borderColor: themeColors.border,
+                  },
+                ]}>
+                <Ionicons
+                  name="calendar-outline"
+                  size={48}
+                  color={themeColors.textMuted}
+                />
+                <Text style={[styles.emptyTitle, { color: themeColors.text }]}>
+                  Belum ada riwayat booking
+                </Text>
+                <Text
+                  style={[
+                    styles.emptySubtitle,
+                    { color: themeColors.textSecondary },
+                  ]}>
                   Jelajahi tur dan lokakarya budaya di tab Booking.
                 </Text>
               </View>
@@ -591,10 +833,10 @@ export default function ProfileScreen() {
         )}
 
         {/* Tab 3: Storage Persistence Manager */}
-        {activeTab === 'storage' && <StorageManagerView />}
+        {showCoursework && activeTab === 'storage' && <StorageManagerView />}
 
         {/* Tab 4: Auth & Supabase Integration Status */}
-        {activeTab === 'cloud' && (
+        {showCoursework && activeTab === 'cloud' && (
           <View style={styles.sectionBody}>
             <View style={styles.firebaseCard}>
               <View style={styles.firebaseHeader}>
@@ -668,7 +910,7 @@ export default function ProfileScreen() {
         )}
 
         {/* Tab 5: Push Notification & Device Registration (Week 11 Task 01) */}
-        {activeTab === 'notifications' && (
+        {showCoursework && activeTab === 'notifications' && (
           <View style={styles.sectionBody}>
             <DeviceNotificationView />
           </View>
@@ -1039,6 +1281,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     gap: 8,
     alignItems: 'center',
+    paddingVertical: 2,
   },
   tabPill: {
     flexDirection: 'row',
@@ -1046,22 +1289,22 @@ const styles = StyleSheet.create({
     gap: 6,
     backgroundColor: '#F1F5F9',
     paddingVertical: 9,
-    paddingHorizontal: 13,
-    borderRadius: 14,
+    paddingHorizontal: 14,
+    borderRadius: 16,
     borderWidth: 1,
     borderColor: '#E2E8F0',
   },
   tabPillActive: {
     backgroundColor: '#FFFFFF',
-    borderColor: '#CBD5E1',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.08,
-    shadowRadius: 3,
+    borderColor: Colors.primary,
+    shadowColor: Colors.primary,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.12,
+    shadowRadius: 6,
     elevation: 2,
   },
   tabPillText: {
-    fontSize: 12,
+    fontSize: 12.5,
     fontWeight: '600',
     color: Colors.textSecondary,
   },
@@ -1071,21 +1314,24 @@ const styles = StyleSheet.create({
   },
   tabCountBadge: {
     backgroundColor: '#E2E8F0',
+    minWidth: 20,
     paddingHorizontal: 6,
     paddingVertical: 2,
-    borderRadius: 8,
+    borderRadius: 10,
     marginLeft: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   tabCountBadgeActive: {
-    backgroundColor: Colors.primaryLight,
+    backgroundColor: Colors.primary,
   },
   tabCountText: {
-    fontSize: 11,
+    fontSize: 10.5,
     fontWeight: '700',
     color: Colors.textSecondary,
   },
   tabCountTextActive: {
-    color: Colors.primary,
+    color: '#FFFFFF',
   },
   liveStatusDot: {
     width: 7,
@@ -1125,13 +1371,16 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   statusBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
     backgroundColor: Colors.successLight,
-    paddingHorizontal: 8,
+    paddingHorizontal: 9,
     paddingVertical: 4,
-    borderRadius: 6,
+    borderRadius: 999,
   },
   statusText: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '700',
     color: Colors.success,
   },
@@ -1141,16 +1390,16 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   bookingImg: {
-    width: 72,
-    height: 72,
-    borderRadius: 10,
+    width: 76,
+    height: 76,
+    borderRadius: 12,
   },
   bookingInfo: {
     flex: 1,
-    gap: 3,
+    gap: 4,
   },
   bookingTitle: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: '700',
     color: Colors.text,
     marginBottom: 2,
@@ -1158,17 +1407,18 @@ const styles = StyleSheet.create({
   bookingMetaRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: 5,
   },
   bookingMetaText: {
     fontSize: 11,
     color: Colors.textSecondary,
+    flexShrink: 1,
   },
   bookingFooter: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingTop: 10,
+    paddingTop: 12,
     borderTopWidth: 1,
     borderTopColor: Colors.borderLight,
   },
@@ -1177,23 +1427,26 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
   },
   totalPriceVal: {
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: '800',
     color: Colors.primary,
+    marginTop: 1,
   },
   qrSimulator: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    backgroundColor: Colors.surfaceSubtle,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 8,
+    gap: 5,
+    backgroundColor: Colors.primaryLight,
+    borderWidth: 1,
+    borderColor: '#FFD5CB',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 10,
   },
   qrText: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: Colors.text,
+    fontSize: 12,
+    fontWeight: '700',
+    color: Colors.primary,
   },
   emptyState: {
     backgroundColor: Colors.surface,
