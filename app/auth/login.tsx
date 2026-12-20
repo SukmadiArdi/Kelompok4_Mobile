@@ -192,29 +192,25 @@ export default function LoginScreen() {
               )}
             </TouchableOpacity>
 
-            {showCoursework && (
-              <>
-                {/* Divider */}
-                <View style={styles.dividerRow}>
-                  <View style={styles.dividerLine} />
-                  <Text style={styles.dividerText}>ATAU</Text>
-                  <View style={styles.dividerLine} />
-                </View>
+            {/* Divider */}
+            <View style={styles.dividerRow}>
+              <View style={styles.dividerLine} />
+              <Text style={styles.dividerText}>ATAU</Text>
+              <View style={styles.dividerLine} />
+            </View>
 
-                {/* Quick Demo Login Button */}
-                <TouchableOpacity
-                  style={styles.demoBtn}
-                  onPress={handleDemoLogin}
-                  disabled={submitting || isLoading}
-                  activeOpacity={0.85}>
-                  <MaterialCommunityIcons name="lightning-bolt" size={20} color={Colors.accent} />
-                  <Text style={styles.demoBtnText}>Masuk Cepat (Akun Demo)</Text>
-                </TouchableOpacity>
-                <Text style={styles.demoHint}>
-                  Demo user: Arya Wibowo (arya.wibowo@lokaltrip.id / password123)
-                </Text>
-              </>
-            )}
+            {/* Quick Demo Login Button */}
+            <TouchableOpacity
+              style={styles.demoBtn}
+              onPress={handleDemoLogin}
+              disabled={submitting || isLoading}
+              activeOpacity={0.85}>
+              <MaterialCommunityIcons name="lightning-bolt" size={20} color={Colors.accent} />
+              <Text style={styles.demoBtnText}>Masuk Cepat (Akun Demo)</Text>
+            </TouchableOpacity>
+            <Text style={styles.demoHint}>
+              Demo user: Arya Wibowo (arya.wibowo@lokaltrip.id / password123)
+            </Text>
           </View>
 
           {/* Footer Register Link */}

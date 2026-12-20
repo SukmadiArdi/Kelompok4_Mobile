@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import * as Network from 'expo-network';
 
 export interface NetworkStatus {
@@ -23,6 +24,19 @@ class NetworkService {
    */
   async checkConnection(): Promise<NetworkStatus> {
     try {
+      // Pada Web (Chrome/Brave/Edge), ping lintas-domain (clients3.google.com) diblokir oleh CORS / Shields.
+      // Gunakan status navigator.onLine agar akurat tanpa false-offline di browser.
+      if (Platform.OS === 'web') {
+        const webOnline = typeof navigator !== 'undefined' ? navigator.onLine : true;
+        const webStatus: NetworkStatus = {
+          isConnected: webOnline,
+          isInternetReachable: webOnline,
+          isOnline: webOnline,
+        };
+        this.currentStatus = webStatus;
+        return webStatus;
+      }
+
       const state = await Network.getNetworkStateAsync();
       const isConnected = !!state.isConnected;
       const isReachable = state.isInternetReachable !== false;

@@ -1,21 +1,40 @@
 import { HiddenGem } from '../../types';
 
+export interface LeafletUserLocation {
+  latitude: number;
+  longitude: number;
+  accuracy?: number | null;
+  address?: string | null;
+}
+
 export interface LeafletMapConfig {
   gems: HiddenGem[];
   selectedGemId: string | null;
+  userLocation?: LeafletUserLocation | null;
+  nearestGemId?: string | null;
+  recommendedGemIds?: string[];
+  distanceMap?: Record<string, string>;
   mapType?: 'streets' | 'satellite';
   center?: [number, number];
   zoom?: number;
+  fitAllOnLoad?: boolean;
 }
 
 export function generateLeafletHtml(config: LeafletMapConfig): string {
   const {
     gems,
     selectedGemId,
+    userLocation = null,
+    nearestGemId = null,
+    recommendedGemIds = [],
+    distanceMap = {},
     mapType = 'streets',
     center = [-2.5, 118.0],
     zoom = 5,
+    fitAllOnLoad = true,
   } = config;
+
+  const recommendedSet = new Set(recommendedGemIds);
 
   const serializedGems = JSON.stringify(
     gems.map((g) => ({
@@ -27,10 +46,16 @@ export function generateLeafletHtml(config: LeafletMapConfig): string {
       difficulty: g.difficulty,
       rating: g.rating,
       image: g.image,
+      activities: g.activities ?? [],
       lat: g.mapCoords?.lat ?? -6.2,
       lng: g.mapCoords?.lng ?? 106.8,
+      isNearest: g.id === nearestGemId,
+      isRecommended: recommendedSet.has(g.id),
+      distanceLabel: distanceMap[g.id] ?? null,
     }))
   );
+
+  const serializedUserLocation = JSON.stringify(userLocation);
 
   return `<!DOCTYPE html>
 <html lang="id">
@@ -51,7 +76,49 @@ export function generateLeafletHtml(config: LeafletMapConfig): string {
       -webkit-touch-callout: none;
       overflow: hidden;
     }
-    
+
+    /* User GPS Marker (Blue Pulsing Dot) */
+    .user-pin-wrapper {
+      position: relative;
+      width: 40px;
+      height: 40px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .user-pin-pulse {
+      position: absolute;
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      background: rgba(37, 99, 235, 0.28);
+      border: 2px solid rgba(37, 99, 235, 0.45);
+      animation: userPulse 1.9s ease-out infinite;
+    }
+    .user-pin-core {
+      position: relative;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #2563EB;
+      border: 3px solid #FFFFFF;
+      box-shadow: 0 2px 8px rgba(37, 99, 235, 0.6);
+      z-index: 2;
+    }
+    @keyframes userPulse {
+      0% { transform: scale(0.65); opacity: 0.95; }
+      100% { transform: scale(1.45); opacity: 0; }
+    }
+
+    /* Tourism Gem Marker */
+    .gem-marker-wrap {
+      position: relative;
+      width: 36px;
+      height: 36px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
     .gem-marker-pin {
       width: 32px;
       height: 32px;
@@ -68,13 +135,66 @@ export function generateLeafletHtml(config: LeafletMapConfig): string {
       transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
     }
     .gem-marker-pin:hover {
-      transform: scale(1.18);
+      transform: scale(1.16);
       box-shadow: 0 6px 14px rgba(0, 0, 0, 0.45);
     }
     .gem-marker-pin.active {
-      transform: scale(1.3);
+      transform: scale(1.28);
       border-color: #1E293B;
       box-shadow: 0 0 0 4px rgba(217, 83, 56, 0.45), 0 8px 18px rgba(0, 0, 0, 0.4);
+    }
+    .gem-marker-pin.nearest {
+      box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.55), 0 5px 12px rgba(0, 0, 0, 0.35);
+    }
+    .gem-badge-tag {
+      position: absolute;
+      top: -4px;
+      right: -4px;
+      width: 16px;
+      height: 16px;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 9px;
+      font-weight: 800;
+      color: #FFFFFF;
+      border: 1.5px solid #FFFFFF;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.25);
+      z-index: 3;
+    }
+    .gem-badge-nearest { background: #10B981; }
+    .gem-badge-rec { background: #F59E0B; }
+
+    /* Map Legend Overlay */
+    .map-legend {
+      position: fixed;
+      left: 10px;
+      bottom: 10px;
+      z-index: 900;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(255, 255, 255, 0.94);
+      padding: 5px 10px;
+      border-radius: 12px;
+      border: 1px solid #E2E8F0;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.14);
+      font-size: 10px;
+      font-weight: 700;
+      color: #334155;
+      pointer-events: none;
+    }
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .legend-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      display: inline-block;
     }
 
     /* Popup Styling */
@@ -89,17 +209,23 @@ export function generateLeafletHtml(config: LeafletMapConfig): string {
       line-height: 1.35;
     }
     .popup-card {
-      width: 220px;
+      width: 224px;
       overflow: hidden;
     }
     .popup-img {
       width: 100%;
-      height: 105px;
+      height: 100px;
       object-fit: cover;
       display: block;
     }
     .popup-body {
       padding: 10px 12px;
+    }
+    .popup-badges-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin-bottom: 5px;
     }
     .popup-badge {
       display: inline-block;
@@ -107,24 +233,32 @@ export function generateLeafletHtml(config: LeafletMapConfig): string {
       font-weight: 700;
       padding: 2px 6px;
       border-radius: 4px;
-      margin-bottom: 4px;
       text-transform: uppercase;
-      letter-spacing: 0.5px;
+      letter-spacing: 0.4px;
     }
     .popup-badge-mudah { background: #E8F5EE; color: #1B4931; }
     .popup-badge-sedang { background: #FEF3C7; color: #B45309; }
     .popup-badge-menantang { background: #FEE2E2; color: #B91C1C; }
-    
+    .popup-badge-nearest { background: #D1FAE5; color: #065F46; }
+    .popup-badge-rec { background: #FEF3C7; color: #92400E; }
+    .popup-badge-act { background: #EFF6FF; color: #1D4ED8; text-transform: none; }
+
     .popup-title {
       font-size: 13px;
       font-weight: 800;
       color: #1E293B;
-      margin-bottom: 4px;
+      margin-bottom: 3px;
       line-height: 1.25;
     }
     .popup-loc {
       font-size: 11px;
       color: #64748B;
+      margin-bottom: 4px;
+    }
+    .popup-dist {
+      font-size: 11px;
+      font-weight: 700;
+      color: #059669;
       margin-bottom: 8px;
     }
     .popup-btn {
@@ -141,18 +275,50 @@ export function generateLeafletHtml(config: LeafletMapConfig): string {
       cursor: pointer;
       border: none;
     }
+    .user-popup-box {
+      padding: 10px 12px;
+      width: 210px;
+    }
+    .user-popup-tag {
+      font-size: 9px;
+      font-weight: 800;
+      color: #1D4ED8;
+      background: #DBEAFE;
+      display: inline-block;
+      padding: 2px 6px;
+      border-radius: 4px;
+      margin-bottom: 4px;
+      text-transform: uppercase;
+    }
+    .user-popup-title {
+      font-size: 12.5px;
+      font-weight: 800;
+      color: #0F172A;
+      margin-bottom: 3px;
+    }
+    .user-popup-desc {
+      font-size: 11px;
+      color: #475569;
+      line-height: 1.35;
+    }
   </style>
 </head>
 <body>
   <div id="map"></div>
+  <div class="map-legend">
+    <span class="legend-item"><span class="legend-dot" style="background:#2563EB;"></span>Anda</span>
+    <span class="legend-item"><span class="legend-dot" style="background:#10B981;"></span>Terdekat</span>
+    <span class="legend-item"><span class="legend-dot" style="background:#F59E0B;"></span>Rekomendasi</span>
+  </div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
   <script>
     const gemsData = ${serializedGems};
+    const userLoc = ${serializedUserLocation};
     let initialSelectedId = ${JSON.stringify(selectedGemId)};
     const isSatellite = ${mapType === 'satellite' ? 'true' : 'false'};
+    const fitAllOnLoad = ${fitAllOnLoad ? 'true' : 'false'};
 
-    // Inisialisasi Peta (zoomControl dinonaktifkan karena menggunakan touch gestures)
     const map = L.map('map', {
       zoomControl: false,
       attributionControl: false,
@@ -165,7 +331,6 @@ export function generateLeafletHtml(config: LeafletMapConfig): string {
       inertiaMaxSpeed: 2500,
     }).setView([${center[0]}, ${center[1]}], ${zoom});
 
-    // Pilihan Tile Layer Bebas API Key
     if (isSatellite) {
       L.tileLayer('https://mt1.google.com/vt/lyrs=y&x={x}&y={y}&z={z}', {
         maxZoom: 20,
@@ -178,62 +343,142 @@ export function generateLeafletHtml(config: LeafletMapConfig): string {
     }
 
     const markersMap = {};
+    let userMarker = null;
 
-    function getPinColor(diff) {
-      if (diff === 'Mudah') return '#10B981';
-      if (diff === 'Sedang') return '#F59E0B';
+    function getCategoryColor(cat) {
+      if (cat === 'Pantai' || cat === 'Pantai Sunyi') return '#0EA5E9';
+      if (cat === 'Pegunungan') return '#7C3AED';
+      if (cat === 'Air Terjun') return '#0284C7';
+      if (cat === 'Kampung Adat') return '#D95338';
+      if (cat === 'Bukit' || cat === 'Tebing & Sunrise') return '#F59E0B';
+      if (cat === 'Hutan & Lembah') return '#10B981';
       return '#D95338';
     }
 
     function getCategoryEmoji(cat) {
+      if (cat === 'Pantai' || cat === 'Pantai Sunyi') return '🏖️';
+      if (cat === 'Pegunungan') return '⛰️';
       if (cat === 'Air Terjun') return '💧';
-      if (cat === 'Pantai Sunyi') return '🏖️';
       if (cat === 'Kampung Adat') return '🏡';
-      if (cat === 'Tebing & Sunrise') return '🌅';
+      if (cat === 'Bukit' || cat === 'Tebing & Sunrise') return '🌄';
       return '🌲';
     }
 
+    function escapeHtml(text) {
+      return String(text || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
     function notifySelect(gemId) {
-      // 1. Native WebView postMessage
       if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
         window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'SELECT_GEM', id: gemId }));
       }
-      // 2. Web Iframe postMessage
       if (window.parent && window.parent.postMessage) {
         window.parent.postMessage({ type: 'SELECT_GEM', id: gemId }, '*');
       }
     }
 
+    // 1. Render Titik Lokasi Pengguna (Blue Pulsing Dot + Accuracy Ring)
+    if (userLoc && typeof userLoc.latitude === 'number' && typeof userLoc.longitude === 'number') {
+      const accRadius = typeof userLoc.accuracy === 'number' && userLoc.accuracy > 0
+        ? Math.min(Math.max(userLoc.accuracy, 25), 500)
+        : 60;
+
+      L.circle([userLoc.latitude, userLoc.longitude], {
+        radius: accRadius,
+        color: '#2563EB',
+        weight: 1.5,
+        fillColor: '#3B82F6',
+        fillOpacity: 0.14,
+      }).addTo(map);
+
+      const userIcon = L.divIcon({
+        className: 'user-div-icon',
+        html: '<div class="user-pin-wrapper"><div class="user-pin-pulse"></div><div class="user-pin-core"></div></div>',
+        iconSize: [40, 40],
+        iconAnchor: [20, 20],
+        popupAnchor: [0, -16],
+      });
+
+      userMarker = L.marker([userLoc.latitude, userLoc.longitude], {
+        icon: userIcon,
+        zIndexOffset: 1000,
+      }).addTo(map);
+
+      const userAddrText = userLoc.address
+        ? escapeHtml(userLoc.address)
+        : userLoc.latitude.toFixed(5) + ', ' + userLoc.longitude.toFixed(5);
+      const accText = typeof userLoc.accuracy === 'number'
+        ? 'Akurasi GPS: ±' + userLoc.accuracy.toFixed(1) + ' m'
+        : 'Titik GPS perangkat Anda';
+
+      userMarker.bindPopup(\`
+        <div class="user-popup-box">
+          <div class="user-popup-tag">📍 Posisi Anda</div>
+          <div class="user-popup-title">Lokasi Anda Saat Ini</div>
+          <div class="user-popup-desc">\${userAddrText}<br/><strong>\${accText}</strong></div>
+        </div>
+      \`);
+    }
+
+    // 2. Render Semua Marker Lokasi Wisata Sesuai Jenis/Filter yang Dicari
     gemsData.forEach((gem) => {
-      const pinColor = getPinColor(gem.difficulty);
+      const pinColor = getCategoryColor(gem.category);
       const isSelected = gem.id === initialSelectedId;
       const emoji = getCategoryEmoji(gem.category);
 
+      let badgeHtml = '';
+      if (gem.isNearest) {
+        badgeHtml = '<span class="gem-badge-tag gem-badge-nearest" title="Terdekat">✓</span>';
+      } else if (gem.isRecommended) {
+        badgeHtml = '<span class="gem-badge-tag gem-badge-rec" title="Rekomendasi">★</span>';
+      }
+
       const iconHtml = \`
-        <div id="pin-\${gem.id}" class="gem-marker-pin \${isSelected ? 'active' : ''}" style="background-color: \${pinColor};">
-          <span>\${emoji}</span>
+        <div class="gem-marker-wrap">
+          <div id="pin-\${gem.id}" class="gem-marker-pin \${isSelected ? 'active' : ''} \${gem.isNearest ? 'nearest' : ''}" style="background-color: \${pinColor};">
+            <span>\${emoji}</span>
+          </div>
+          \${badgeHtml}
         </div>
       \`;
 
       const customIcon = L.divIcon({
         className: 'gem-div-icon',
         html: iconHtml,
-        iconSize: [32, 32],
-        iconAnchor: [16, 16],
-        popupAnchor: [0, -18]
+        iconSize: [36, 36],
+        iconAnchor: [18, 18],
+        popupAnchor: [0, -20]
       });
 
       const marker = L.marker([gem.lat, gem.lng], { icon: customIcon }).addTo(map);
 
       const diffClass = gem.difficulty === 'Mudah' ? 'popup-badge-mudah' : (gem.difficulty === 'Sedang' ? 'popup-badge-sedang' : 'popup-badge-menantang');
+      const nearestBadge = gem.isNearest ? '<span class="popup-badge popup-badge-nearest">📍 Terdekat</span>' : '';
+      const recBadge = gem.isRecommended ? '<span class="popup-badge popup-badge-rec">⭐ Rekomendasi</span>' : '';
+      const actsHtml = Array.isArray(gem.activities) && gem.activities.length > 0
+        ? '<div class="popup-badges-row">' + gem.activities.slice(0, 3).map(function(a) {
+            return '<span class="popup-badge popup-badge-act">' + escapeHtml(a) + '</span>';
+          }).join('') + '</div>'
+        : '';
+      const distLine = gem.distanceLabel ? '<div class="popup-dist">🧭 ' + escapeHtml(gem.distanceLabel) + ' dari lokasi Anda</div>' : '';
 
       const popupContent = \`
         <div class="popup-card">
-          <img src="\${gem.image}" class="popup-img" alt="\${gem.name}" />
+          <img src="\${gem.image}" class="popup-img" alt="\${escapeHtml(gem.name)}" />
           <div class="popup-body">
-            <span class="popup-badge \${diffClass}">\${gem.difficulty} • \${gem.category}</span>
-            <div class="popup-title">\${gem.name}</div>
-            <div class="popup-loc">📍 \${gem.city}, \${gem.province}</div>
+            <div class="popup-badges-row">
+              <span class="popup-badge \${diffClass}">\${escapeHtml(gem.category)}</span>
+              \${nearestBadge}
+              \${recBadge}
+            </div>
+            <div class="popup-title">\${escapeHtml(gem.name)}</div>
+            <div class="popup-loc">📍 \${escapeHtml(gem.city)}, \${escapeHtml(gem.province)} • ★ \${Number(gem.rating || 0).toFixed(1)}</div>
+            \${actsHtml}
+            \${distLine}
             <button class="popup-btn" onclick="notifySelect('\${gem.id}')">Pilih Destinasi</button>
           </div>
         </div>
@@ -262,27 +507,35 @@ export function generateLeafletHtml(config: LeafletMapConfig): string {
       });
     }
 
-    // Centering bila ada target awal terpilih
-    if (initialSelectedId && markersMap[initialSelectedId]) {
-      const selected = gemsData.find((g) => g.id === initialSelectedId);
-      if (selected) {
-        map.setView([selected.lat, selected.lng], 8);
+    function fitAllMarkers(includeUser) {
+      var list = Object.values(markersMap);
+      if (includeUser && userMarker) {
+        list.push(userMarker);
       }
-    }
-
-    function fitAllMarkers() {
-      var markerList = Object.values(markersMap);
-      if (markerList.length > 0) {
-        var group = L.featureGroup(markerList);
+      if (list.length > 0) {
+        var group = L.featureGroup(list);
         if (group.getBounds().isValid()) {
-          map.fitBounds(group.getBounds(), { padding: [30, 30], maxZoom: 11 });
+          map.fitBounds(group.getBounds(), { padding: [36, 36], maxZoom: 12 });
           return;
         }
       }
-      map.flyTo([-2.5, 118.0], 5, { duration: 1.0 });
+      if (userMarker) {
+        map.setView(userMarker.getLatLng(), 13);
+        return;
+      }
+      map.flyTo([-2.5, 118.0], 5, { duration: 0.9 });
     }
 
-    // Fungsi terpadu penanganan pesan dari React Native / WebView / Iframe
+    // Tampilkan semua marker wisata + titik pengguna sekaligus saat muat awal / ganti filter
+    if (fitAllOnLoad) {
+      fitAllMarkers(true);
+    } else if (initialSelectedId && markersMap[initialSelectedId]) {
+      const selected = gemsData.find((g) => g.id === initialSelectedId);
+      if (selected) {
+        map.setView([selected.lat, selected.lng], 9);
+      }
+    }
+
     function handleIncomingMapMessage(data) {
       if (typeof data === 'string') {
         try { data = JSON.parse(data); } catch (e) {}
@@ -293,32 +546,27 @@ export function generateLeafletHtml(config: LeafletMapConfig): string {
         var gem = gemsData.find(function(g) { return g.id === data.id; });
         if (gem) {
           updateActivePin(gem.id);
-          map.flyTo([gem.lat, gem.lng], 10, { duration: 1.0 });
+          map.flyTo([gem.lat, gem.lng], 11, { duration: 0.9 });
           if (markersMap[gem.id]) {
             markersMap[gem.id].openPopup();
           }
         }
+      } else if (data.type === 'CENTER_USER') {
+        if (userMarker) {
+          map.flyTo(userMarker.getLatLng(), 14, { duration: 0.9 });
+          userMarker.openPopup();
+        }
+      } else if (data.type === 'FIT_ALL') {
+        fitAllMarkers(true);
       } else if (data.type === 'RESET_VIEW' || data.type === 'CENTER_TO') {
-        // Prioritas 1: Koordinat spesifik yang dikirimkan (misal destinasi aktif)
         if (data.lat && data.lng) {
-          map.flyTo([data.lat, data.lng], data.zoom || 10, { duration: 1.0 });
+          map.flyTo([data.lat, data.lng], data.zoom || 10, { duration: 0.9 });
           if (data.id && markersMap[data.id]) {
             updateActivePin(data.id);
             markersMap[data.id].openPopup();
           }
-        } else if (initialSelectedId && markersMap[initialSelectedId]) {
-          // Prioritas 2: Destinasi awal terpilih
-          var selGem = gemsData.find(function(g) { return g.id === initialSelectedId; });
-          if (selGem) {
-            updateActivePin(selGem.id);
-            map.flyTo([selGem.lat, selGem.lng], 10, { duration: 1.0 });
-            markersMap[initialSelectedId].openPopup();
-          } else {
-            fitAllMarkers();
-          }
         } else {
-          // Prioritas 3: Rentangkan peta mencakup semua marker
-          fitAllMarkers();
+          fitAllMarkers(true);
         }
       } else if (data.type === 'PAN_BY') {
         map.panBy([data.x || 0, data.y || 0], { animate: true, duration: 0.3 });
@@ -329,10 +577,8 @@ export function generateLeafletHtml(config: LeafletMapConfig): string {
       }
     }
 
-    // Lampirkan ke window untuk direct call via injectJavaScript (Android & iOS)
     window.handleIncomingMapMessage = handleIncomingMapMessage;
 
-    // Pasang listener di window dan document (kompatibilitas penuh WebView Android/iOS & Web Iframe)
     window.addEventListener('message', function(event) {
       handleIncomingMapMessage(event.data);
     });

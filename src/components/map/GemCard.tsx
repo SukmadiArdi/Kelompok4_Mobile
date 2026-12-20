@@ -179,6 +179,16 @@ export const GemCard: React.FC<GemCardProps> = ({
           {gemDesc}
         </Text>
 
+        {gem.activities && gem.activities.length > 0 && (
+          <View style={styles.activitiesRow}>
+            {gem.activities.map((act) => (
+              <View key={act} style={styles.activityChip}>
+                <Text style={styles.activityChipText}>{act}</Text>
+              </View>
+            ))}
+          </View>
+        )}
+
         <View style={styles.bestTimePill}>
           <Feather name="sun" size={12} color={Colors.accent} />
           <Text style={styles.bestTimeText} numberOfLines={1}>
@@ -344,6 +354,25 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
     lineHeight: 18,
     marginBottom: 10,
+  },
+  activitiesRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginBottom: 10,
+  },
+  activityChip: {
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+  },
+  activityChipText: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: '#1D4ED8',
   },
   bestTimePill: {
     flexDirection: 'row',

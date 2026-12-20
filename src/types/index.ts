@@ -35,7 +35,7 @@ export interface Experience {
 }
 
 export type GemDifficulty = 'Mudah' | 'Sedang' | 'Menantang';
-export type GemCategory = 'Semua' | 'Air Terjun' | 'Tebing & Sunrise' | 'Kampung Adat' | 'Pantai Sunyi' | 'Hutan & Lembah';
+export type GemCategory = 'Semua' | 'Pantai' | 'Pegunungan' | 'Bukit' | 'Air Terjun' | 'Kampung Adat' | 'Hutan & Lembah';
 
 export interface GemReview {
   id: string;
@@ -50,13 +50,14 @@ export interface GemReview {
 export interface HiddenGem {
   id: string;
   name: string;
-  category: 'Air Terjun' | 'Tebing & Sunrise' | 'Kampung Adat' | 'Pantai Sunyi' | 'Hutan & Lembah';
+  category: 'Pantai' | 'Pegunungan' | 'Bukit' | 'Air Terjun' | 'Kampung Adat' | 'Hutan & Lembah';
   region: 'Semua' | 'Jawa' | 'Bali & Lombok' | 'Nusa Tenggara' | 'Sumatera' | 'Sulawesi';
   location: string;
   city: string;
   province: string;
   difficulty: GemDifficulty;
   bestTime: string;
+  activities?: string[];
   tips: string[];
   etiquette: string[];
   mapCoords: {

@@ -5,6 +5,7 @@ import {
   StyleSheet,
   ScrollView,
   Pressable,
+  Image,
   Modal,
   TextInput,
   RefreshControl,
@@ -24,10 +25,12 @@ import { GemCard } from '@/src/components/map/GemCard';
 import { GemDeviceFields } from '@/src/components/map/GemDeviceFields';
 import { LocationInfoCard } from '@/components/LocationInfoCard';
 import { useLokaltripLocation } from '@/hooks/useLokaltripLocation';
+import { calculateDistanceHaversine, formatDistance } from '@/utils/geofencing';
 import { HiddenGem, GemCategory, GemDifficulty } from '@/src/types';
 
-export type GemSortOption = 'popular' | 'rating' | 'name';
+export type GemSortOption = 'popular' | 'rating' | 'nearest' | 'name';
 export type MapViewMode = 'map' | 'geofence' | 'list';
+export type DiscoveryTab = 'nearest' | 'recommended';
 
 const DEFAULT_GEM_IMAGE = 'https://images.unsplash.com/photo-1506744038136-46273834b3fb?w=800&auto=format&fit=crop&q=80';
 
@@ -46,7 +49,15 @@ function getDefaultRegionCoordinates(region: string): { lat: number; lng: number
 function matchesGemQuery(gem: HiddenGem, query: string): boolean {
   if (!query) return true;
   const q = query.toLowerCase();
-  const searchFields = [gem.name, gem.location, gem.city, gem.province, gem.category];
+  const searchFields = [
+    gem.name,
+    gem.location,
+    gem.city,
+    gem.province,
+    gem.category,
+    gem.bestTime,
+    ...(gem.activities || []),
+  ];
   return searchFields.some((field) => (field || '').toLowerCase().includes(q));
 }
 
@@ -55,19 +66,38 @@ function filterGems(
   category: string,
   region: string,
   difficulty: string,
+  activity: string,
   search: string
 ): HiddenGem[] {
   const q = search.trim();
+  const actLower = activity.toLowerCase();
   return gems.filter((gem) => {
     if (category !== 'Semua' && gem.category !== category) return false;
     if (region !== 'Semua' && gem.region !== region) return false;
     if (difficulty !== 'Semua' && gem.difficulty !== difficulty) return false;
+    if (activity !== 'Semua') {
+      const hasActivity = (gem.activities || []).some((a) =>
+        a.toLowerCase().includes(actLower)
+      );
+      if (!hasActivity) return false;
+    }
     return matchesGemQuery(gem, q);
   });
 }
 
-function sortGems(gems: HiddenGem[], sortBy: GemSortOption): HiddenGem[] {
+function sortGems(
+  gems: HiddenGem[],
+  sortBy: GemSortOption,
+  distanceMetersMap: Record<string, number>
+): HiddenGem[] {
   const list = [...gems];
+  if (sortBy === 'nearest') {
+    return list.sort((a, b) => {
+      const distA = distanceMetersMap[a.id] ?? Number.MAX_SAFE_INTEGER;
+      const distB = distanceMetersMap[b.id] ?? Number.MAX_SAFE_INTEGER;
+      return distA - distB;
+    });
+  }
   if (sortBy === 'rating') {
     return list.sort((a, b) => b.rating - a.rating);
   }
@@ -87,10 +117,12 @@ export default function MapScreen() {
   const [scrollEnabled, setScrollEnabled] = useState(true);
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('Semua');
+  const [selectedActivity, setSelectedActivity] = useState('Semua');
   const [selectedRegion, setSelectedRegion] = useState<string>('Semua');
   const [selectedDifficulty, setSelectedDifficulty] = useState<string>('Semua');
   const [sortBy, setSortBy] = useState<GemSortOption>('popular');
   const [selectedGemId, setSelectedGemId] = useState<string | null>(gems[0]?.id || null);
+  const [discoveryTab, setDiscoveryTab] = useState<DiscoveryTab>('nearest');
 
   // Filter Modal state
   const [showFilterModal, setShowFilterModal] = useState(false);
@@ -117,11 +149,22 @@ export default function MapScreen() {
 
   const categories = [
     'Semua',
+    'Pantai',
+    'Pegunungan',
+    'Bukit',
     'Air Terjun',
-    'Tebing & Sunrise',
     'Kampung Adat',
-    'Pantai Sunyi',
     'Hutan & Lembah',
+  ];
+
+  const activityFilters: { label: string; value: string; emoji: string }[] = [
+    { label: 'Semua Aktivitas', value: 'Semua', emoji: '✨' },
+    { label: 'Sunrise', value: 'Sunrise', emoji: '🌅' },
+    { label: 'Sunset', value: 'Sunset', emoji: '🌇' },
+    { label: 'Camp', value: 'Camp', emoji: '⛺' },
+    { label: 'Trekking', value: 'Trekking', emoji: '🥾' },
+    { label: 'Snorkeling', value: 'Snorkeling', emoji: '🤿' },
+    { label: 'Budaya', value: 'Budaya', emoji: '🏛️' },
   ];
 
   const regions = [
@@ -142,19 +185,101 @@ export default function MapScreen() {
 
   const sortOptions: { label: string; value: GemSortOption; icon: string }[] = [
     { label: 'Paling Populer', value: 'popular', icon: 'flame' },
+    { label: 'Terdekat dari Saya', value: 'nearest', icon: 'navigate' },
     { label: 'Rating Tertinggi', value: 'rating', icon: 'star' },
     { label: 'Nama (A - Z)', value: 'name', icon: 'text' },
   ];
 
+  // Lokasi pengguna untuk ditampilkan sebagai titik biru di peta
+  const userMapLocation = useMemo(() => {
+    if (!gps.location) return null;
+    return {
+      latitude: gps.location.latitude,
+      longitude: gps.location.longitude,
+      accuracy: gps.accuracy,
+      address: gps.address,
+    };
+  }, [gps.location, gps.accuracy, gps.address]);
+
+  // Hitung jarak real-time (meter & label) dari lokasi pengguna ke setiap spot wisata
+  const { distanceMetersMap, distanceLabelMap } = useMemo(() => {
+    const meters: Record<string, number> = {};
+    const labels: Record<string, string> = {};
+    if (!gps.location) {
+      return { distanceMetersMap: meters, distanceLabelMap: labels };
+    }
+    gems.forEach((gem) => {
+      if (gem.mapCoords) {
+        const d = calculateDistanceHaversine(
+          gps.location!.latitude,
+          gps.location!.longitude,
+          gem.mapCoords.lat,
+          gem.mapCoords.lng
+        );
+        meters[gem.id] = d;
+        labels[gem.id] = formatDistance(d);
+      }
+    });
+    return { distanceMetersMap: meters, distanceLabelMap: labels };
+  }, [gems, gps.location]);
+
   const filteredGems = useMemo(() => {
-    const list = filterGems(gems, selectedCategory, selectedRegion, selectedDifficulty, search);
-    return sortGems(list, sortBy);
-  }, [gems, selectedCategory, selectedRegion, selectedDifficulty, search, sortBy]);
+    const list = filterGems(
+      gems,
+      selectedCategory,
+      selectedRegion,
+      selectedDifficulty,
+      selectedActivity,
+      search
+    );
+    return sortGems(list, sortBy, distanceMetersMap);
+  }, [
+    gems,
+    selectedCategory,
+    selectedRegion,
+    selectedDifficulty,
+    selectedActivity,
+    search,
+    sortBy,
+    distanceMetersMap,
+  ]);
+
+  // Wisata Terdekat (diurutkan dari jarak GPS terdekat berdasarkan jenis wisata yang dicari)
+  const nearestGems = useMemo(() => {
+    if (!gps.location) return filteredGems.slice(0, 5);
+    return [...filteredGems]
+      .sort((a, b) => {
+        const distA = distanceMetersMap[a.id] ?? Number.MAX_SAFE_INTEGER;
+        const distB = distanceMetersMap[b.id] ?? Number.MAX_SAFE_INTEGER;
+        return distA - distB;
+      })
+      .slice(0, 5);
+  }, [filteredGems, gps.location, distanceMetersMap]);
+
+  const nearestGemId = gps.location && nearestGems.length > 0 ? nearestGems[0].id : null;
+
+  // Spot Wisata Rekomendasi (rating & popularitas tertinggi dari jenis wisata yang dicari)
+  const recommendedGems = useMemo(() => {
+    return [...filteredGems]
+      .sort((a, b) => {
+        const scoreA = a.rating * 100 + (a.likesCount + a.reviewsCount) * 0.1;
+        const scoreB = b.rating * 100 + (b.likesCount + b.reviewsCount) * 0.1;
+        return scoreB - scoreA;
+      })
+      .slice(0, 5);
+  }, [filteredGems]);
+
+  const recommendedGemIds = useMemo(
+    () => recommendedGems.slice(0, 3).map((g) => g.id),
+    [recommendedGems]
+  );
+
+  const discoveryItems = discoveryTab === 'nearest' ? nearestGems : recommendedGems;
 
   // Hitung jumlah spot yang cocok untuk live preview di dalam modal
   const tempFilteredCount = useMemo(() => {
-    return filterGems(gems, tempCategory, tempRegion, tempDifficulty, search).length;
-  }, [gems, tempCategory, tempRegion, tempDifficulty, search]);
+    return filterGems(gems, tempCategory, tempRegion, tempDifficulty, selectedActivity, search).length;
+  }, [gems, tempCategory, tempRegion, tempDifficulty, selectedActivity, search]);
 
   const activeFiltersCount = useMemo(() => {
     return [
@@ -162,8 +287,9 @@ export default function MapScreen() {
       selectedDifficulty !== 'Semua',
       sortBy !== 'popular',
       selectedCategory !== 'Semua',
+      selectedActivity !== 'Semua',
     ].filter(Boolean).length;
-  }, [selectedRegion, selectedDifficulty, sortBy, selectedCategory]);
+  }, [selectedRegion, selectedDifficulty, sortBy, selectedCategory, selectedActivity]);
 
   const handleOpenFilterModal = () => {
     setTempCategory(selectedCategory);
@@ -183,6 +309,7 @@ export default function MapScreen() {
 
   const handleResetAllFilters = () => {
     setSelectedCategory('Semua');
+    setSelectedActivity('Semua');
     setSelectedRegion('Semua');
     setSelectedDifficulty('Semua');
     setSortBy('popular');
@@ -264,7 +391,7 @@ export default function MapScreen() {
       setNewSpotTips('');
       setUseGpsForSpot(false);
       setSpotPhotoUri(null);
-      if (!filterGems([createdGem], selectedCategory, selectedRegion, selectedDifficulty, search).length) {
+      if (!filterGems([createdGem], selectedCategory, selectedRegion, selectedDifficulty, selectedActivity, search).length) {
         handleResetAllFilters();
       }
       setSelectedGemId(createdGem.id);
@@ -394,7 +521,7 @@ export default function MapScreen() {
         <SearchBar
           value={search}
           onChangeText={setSearch}
-          placeholder="Cari air terjun, pulau karang, kampung adat..."
+          placeholder="Cari pantai, gunung, sunrise, camp, air terjun..."
           onFilterPress={handleOpenFilterModal}
           filterBadgeCount={activeFiltersCount}
         />
@@ -405,6 +532,36 @@ export default function MapScreen() {
           activeCategory={selectedCategory}
           onSelectCategory={setSelectedCategory}
         />
+
+        {/* Quick Activity Filter Strip (Sunrise, Sunset, Camp, Trekking, dll.) */}
+        <View style={styles.activityFilterBar}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.activityFilterScroll}>
+            {activityFilters.map((item) => {
+              const isActive = selectedActivity === item.value;
+              return (
+                <Pressable
+                  key={item.value}
+                  onPress={() => setSelectedActivity(item.value)}
+                  style={[
+                    styles.activityPill,
+                    isActive && styles.activityPillActive,
+                  ]}>
+                  <Text style={styles.activityPillEmoji}>{item.emoji}</Text>
+                  <Text
+                    style={[
+                      styles.activityPillText,
+                      isActive && styles.activityPillTextActive,
+                    ]}>
+                    {item.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </View>
 
         {/* Active Filter Chips Strip */}
         {activeFiltersCount > 0 && (
@@ -443,7 +600,11 @@ export default function MapScreen() {
                   onPress={() => setSortBy('popular')}
                   style={styles.activeFilterChip}>
                   <Text style={styles.activeFilterChipText}>
-                    {sortBy === 'rating' ? '⭐ Rating Tertinggi' : '🔤 Nama A-Z'}
+                    {sortBy === 'nearest'
+                      ? '📍 Terdekat dari Saya'
+                      : sortBy === 'rating'
+                        ? '⭐ Rating Tertinggi'
+                        : '🔤 Nama A-Z'}
                   </Text>
                   <Feather name="x" size={12} color={Colors.primary} />
                 </Pressable>
@@ -454,6 +615,15 @@ export default function MapScreen() {
                   onPress={() => setSelectedCategory('Semua')}
                   style={styles.activeFilterChip}>
                   <Text style={styles.activeFilterChipText}>🏷️ {selectedCategory}</Text>
+                  <Feather name="x" size={12} color={Colors.primary} />
+                </Pressable>
+              )}
+
+              {selectedActivity !== 'Semua' && (
+                <Pressable
+                  onPress={() => setSelectedActivity('Semua')}
+                  style={styles.activeFilterChip}>
+                  <Text style={styles.activeFilterChipText}>✨ Cocok {selectedActivity}</Text>
                   <Feather name="x" size={12} color={Colors.primary} />
                 </Pressable>
               )}
@@ -469,13 +639,139 @@ export default function MapScreen() {
 
         {/* Map View Mode */}
         {viewMode === 'map' && (
-          <InteractiveMap
-            gems={filteredGems}
-            selectedGem={activeGem}
-            onSelectGem={(gem) => setSelectedGemId(gem.id)}
-            onTouchStart={() => setScrollEnabled(false)}
-            onTouchEnd={() => setScrollEnabled(true)}
-          />
+          <>
+            <InteractiveMap
+              gems={filteredGems}
+              selectedGem={activeGem}
+              onSelectGem={(gem) => setSelectedGemId(gem.id)}
+              userLocation={userMapLocation}
+              nearestGemId={nearestGemId}
+              recommendedGemIds={recommendedGemIds}
+              distanceMap={distanceLabelMap}
+              onRequestUserLocation={gps.refreshLocation}
+              onTouchStart={() => setScrollEnabled(false)}
+              onTouchEnd={() => setScrollEnabled(true)}
+            />
+
+            {/* Highlight Strip: Wisata Terdekat & Spot Rekomendasi */}
+            {filteredGems.length > 0 && (
+              <View style={styles.discoverySection}>
+                <View style={styles.discoveryHeaderRow}>
+                  <View style={styles.discoveryTabs}>
+                    <Pressable
+                      onPress={() => setDiscoveryTab('nearest')}
+                      style={[
+                        styles.discoveryTabBtn,
+                        discoveryTab === 'nearest' && styles.discoveryTabBtnNearest,
+                      ]}>
+                      <Ionicons
+                        name="navigate"
+                        size={12}
+                        color={discoveryTab === 'nearest' ? '#FFFFFF' : '#059669'}
+                      />
+                      <Text
+                        style={[
+                          styles.discoveryTabText,
+                          discoveryTab === 'nearest' && styles.discoveryTabTextActive,
+                        ]}>
+                        Wisata Terdekat
+                      </Text>
+                    </Pressable>
+
+                    <Pressable
+                      onPress={() => setDiscoveryTab('recommended')}
+                      style={[
+                        styles.discoveryTabBtn,
+                        discoveryTab === 'recommended' && styles.discoveryTabBtnRec,
+                      ]}>
+                      <Ionicons
+                        name="star"
+                        size={12}
+                        color={discoveryTab === 'recommended' ? '#FFFFFF' : '#D97706'}
+                      />
+                      <Text
+                        style={[
+                          styles.discoveryTabText,
+                          discoveryTab === 'recommended' && styles.discoveryTabTextActive,
+                        ]}>
+                        Spot Rekomendasi
+                      </Text>
+                    </Pressable>
+                  </View>
+
+                  <Text style={styles.discoveryHint}>
+                    {selectedCategory === 'Semua' ? 'Semua jenis' : selectedCategory}
+                  </Text>
+                </View>
+
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.discoveryScroll}>
+                  {discoveryItems.map((gem, idx) => {
+                    const isFocused = activeGem?.id === gem.id;
+                    const distLabel = distanceLabelMap[gem.id];
+                    return (
+                      <Pressable
+                        key={`disc-${discoveryTab}-${gem.id}`}
+                        onPress={() => setSelectedGemId(gem.id)}
+                        style={[
+                          styles.discoveryCard,
+                          isFocused && styles.discoveryCardActive,
+                        ]}>
+                        <View style={styles.discoveryImgWrap}>
+                          <Image
+                            source={{ uri: gem.image }}
+                            style={styles.discoveryImg}
+                            resizeMode="cover"
+                          />
+                          <View
+                            style={[
+                              styles.discoveryRankPill,
+                              discoveryTab === 'nearest'
+                                ? styles.discoveryRankNearest
+                                : styles.discoveryRankRec,
+                            ]}>
+                            <Text style={styles.discoveryRankText}>
+                              {discoveryTab === 'nearest'
+                                ? idx === 0
+                                  ? 'Terdekat'
+                                  : `#${idx + 1}`
+                                : `★ ${gem.rating.toFixed(1)}`}
+                            </Text>
+                          </View>
+                        </View>
+
+                        <View style={styles.discoveryCardBody}>
+                          <Text style={styles.discoveryCategory} numberOfLines={1}>
+                            {gem.category}
+                          </Text>
+                          <Text style={styles.discoveryTitle} numberOfLines={1}>
+                            {gem.name}
+                          </Text>
+                          <View style={styles.discoveryMetaRow}>
+                            <Ionicons
+                              name={distLabel ? 'navigate-outline' : 'location-outline'}
+                              size={11}
+                              color={distLabel ? '#059669' : Colors.textSecondary}
+                            />
+                            <Text
+                              style={[
+                                styles.discoveryMetaText,
+                                distLabel && styles.discoveryDistText,
+                              ]}
+                              numberOfLines={1}>
+                              {distLabel || gem.city}
+                            </Text>
+                          </View>
+                        </View>
+                      </Pressable>
+                    );
+                  })}
+                </ScrollView>
+              </View>
+            )}
+          </>
         )}
 
         {/* Geofence Map View Mode (Task 02 & Task 03B) */}
@@ -603,7 +899,7 @@ export default function MapScreen() {
 
                   <Text style={styles.inputLabel}>Kategori</Text>
                   <View style={styles.chipRow}>
-                    {(['Air Terjun', 'Tebing & Sunrise', 'Kampung Adat', 'Pantai Sunyi', 'Hutan & Lembah'] as GemCategory[]).map((cat) => (
+                    {(['Pantai', 'Pegunungan', 'Bukit', 'Air Terjun', 'Kampung Adat', 'Hutan & Lembah'] as GemCategory[]).map((cat) => (
                       <Pressable
                         key={cat}
                         onPress={() => setNewSpotCategory(cat)}
@@ -1520,5 +1816,169 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.08,
     shadowRadius: 6,
     elevation: 3,
+  },
+
+  // Wisata Terdekat & Spot Rekomendasi Strip
+  discoverySection: {
+    marginBottom: 20,
+  },
+  discoveryHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 20,
+    marginBottom: 10,
+    gap: 8,
+  },
+  discoveryTabs: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  discoveryTabBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 20,
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  discoveryTabBtnNearest: {
+    backgroundColor: '#059669',
+    borderColor: '#059669',
+  },
+  discoveryTabBtnRec: {
+    backgroundColor: '#D97706',
+    borderColor: '#D97706',
+  },
+  discoveryTabText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: Colors.text,
+  },
+  discoveryTabTextActive: {
+    color: '#FFFFFF',
+  },
+  discoveryHint: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: Colors.textSecondary,
+  },
+  discoveryScroll: {
+    paddingHorizontal: 20,
+    gap: 10,
+  },
+  discoveryCard: {
+    width: 162,
+    backgroundColor: Colors.surface,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: Colors.border,
+    overflow: 'hidden',
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.06,
+    shadowRadius: 3,
+  },
+  discoveryCardActive: {
+    borderColor: Colors.primary,
+    backgroundColor: '#FFFBF9',
+  },
+  discoveryImgWrap: {
+    width: '100%',
+    height: 82,
+    position: 'relative',
+  },
+  discoveryImg: {
+    width: '100%',
+    height: '100%',
+  },
+  discoveryRankPill: {
+    position: 'absolute',
+    top: 6,
+    left: 6,
+    paddingHorizontal: 7,
+    paddingVertical: 2.5,
+    borderRadius: 10,
+  },
+  discoveryRankNearest: {
+    backgroundColor: 'rgba(5, 150, 105, 0.92)',
+  },
+  discoveryRankRec: {
+    backgroundColor: 'rgba(217, 119, 6, 0.92)',
+  },
+  discoveryRankText: {
+    fontSize: 9.5,
+    fontWeight: '800',
+    color: '#FFFFFF',
+  },
+  discoveryCardBody: {
+    padding: 9,
+  },
+  discoveryCategory: {
+    fontSize: 9.5,
+    fontWeight: '700',
+    color: Colors.primary,
+    marginBottom: 2,
+  },
+  discoveryTitle: {
+    fontSize: 12.5,
+    fontWeight: '800',
+    color: Colors.text,
+    marginBottom: 4,
+  },
+  discoveryMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+  },
+  discoveryMetaText: {
+    fontSize: 10.5,
+    color: Colors.textSecondary,
+    flexShrink: 1,
+  },
+  discoveryDistText: {
+    color: '#059669',
+    fontWeight: '700',
+  },
+
+  // Quick Activity Filter Strip
+  activityFilterBar: {
+    marginBottom: 12,
+    marginTop: -4,
+  },
+  activityFilterScroll: {
+    paddingHorizontal: 20,
+    gap: 8,
+  },
+  activityPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: 18,
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  activityPillActive: {
+    backgroundColor: '#EFF6FF',
+    borderColor: '#2563EB',
+  },
+  activityPillEmoji: {
+    fontSize: 12,
+  },
+  activityPillText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: Colors.textSecondary,
+  },
+  activityPillTextActive: {
+    color: '#1D4ED8',
   },
 });

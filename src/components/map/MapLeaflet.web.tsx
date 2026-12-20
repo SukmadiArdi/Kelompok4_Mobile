@@ -1,7 +1,7 @@
-import React, { useEffect, useRef, useImperativeHandle, forwardRef } from 'react';
+import React, { useEffect, useRef, useMemo, useImperativeHandle, forwardRef } from 'react';
 import { View, StyleSheet } from 'react-native';
 import { HiddenGem } from '../../types';
-import { generateLeafletHtml } from './leafletHtml';
+import { generateLeafletHtml, LeafletUserLocation } from './leafletHtml';
 
 export interface ResetViewOptions {
   lat?: number;
@@ -16,6 +16,8 @@ export interface MapLeafletHandle {
   zoomOut: () => void;
   resetView: (options?: ResetViewOptions) => void;
   centerToCoordinates: (lat: number, lng: number, zoom?: number) => void;
+  centerToUser: () => void;
+  fitAll: () => void;
   focusGem: (id: string) => void;
 }
 
@@ -23,21 +25,67 @@ export interface MapLeafletProps {
   gems: HiddenGem[];
   selectedGem: HiddenGem | null;
   onSelectGem: (gem: HiddenGem) => void;
+  userLocation?: LeafletUserLocation | null;
+  nearestGemId?: string | null;
+  recommendedGemIds?: string[];
+  distanceMap?: Record<string, string>;
   mapType?: 'streets' | 'satellite';
   height?: number;
 }
 
 export const MapLeaflet = forwardRef<MapLeafletHandle, MapLeafletProps>(
-  ({ gems, selectedGem, onSelectGem, mapType = 'streets', height = 340 }, ref) => {
-    const iframeRef = useRef<HTMLIFrameElement | null>(null);
-
-    const htmlContent = generateLeafletHtml({
+  (
+    {
       gems,
-      selectedGemId: selectedGem?.id ?? null,
-      mapType,
-      center: selectedGem ? [selectedGem.mapCoords.lat, selectedGem.mapCoords.lng] : [-2.5, 118.0],
-      zoom: selectedGem ? 8 : 5,
-    });
+      selectedGem,
+      onSelectGem,
+      userLocation = null,
+      nearestGemId = null,
+      recommendedGemIds = [],
+      distanceMap = {},
+      mapType = 'streets',
+      height = 340,
+    },
+    ref
+  ) => {
+    const iframeRef = useRef<HTMLIFrameElement | null>(null);
+    const initialSelectedIdRef = useRef<string | null>(selectedGem?.id ?? null);
+
+    const userLat = userLocation?.latitude ?? null;
+    const userLng = userLocation?.longitude ?? null;
+    const userAcc = userLocation?.accuracy ?? null;
+    const userAddr = userLocation?.address ?? null;
+    const recKey = recommendedGemIds.join(',');
+    const distKey = JSON.stringify(distanceMap);
+
+    const htmlContent = useMemo(
+      () =>
+        generateLeafletHtml({
+          gems,
+          selectedGemId: initialSelectedIdRef.current,
+          userLocation:
+            userLat !== null && userLng !== null
+              ? {
+                  latitude: userLat,
+                  longitude: userLng,
+                  accuracy: userAcc,
+                  address: userAddr,
+                }
+              : null,
+          nearestGemId,
+          recommendedGemIds,
+          distanceMap,
+          mapType,
+          center:
+            userLat !== null && userLng !== null
+              ? [userLat, userLng]
+              : [-2.5, 118.0],
+          zoom: userLat !== null && userLng !== null ? 9 : 5,
+          fitAllOnLoad: true,
+        }),
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+      [gems, mapType, userLat, userLng, userAcc, userAddr, nearestGemId, recKey, distKey]
+    );
 
     const sendCommand = (type: string, payload?: Record<string, any>) => {
       const msg = { type, ...(payload || {}) };
@@ -65,6 +113,12 @@ export const MapLeaflet = forwardRef<MapLeafletHandle, MapLeafletProps>(
       centerToCoordinates: (lat: number, lng: number, zoom = 10) => {
         sendCommand('CENTER_TO', { lat, lng, zoom });
       },
+      centerToUser: () => {
+        sendCommand('CENTER_USER');
+      },
+      fitAll: () => {
+        sendCommand('FIT_ALL');
+      },
       focusGem: (id: string) => {
         sendCommand('FOCUS_GEM', { id });
       },
@@ -86,7 +140,6 @@ export const MapLeaflet = forwardRef<MapLeafletHandle, MapLeafletProps>(
       };
     }, [gems, onSelectGem]);
 
-    // Saat selectedGem berganti dari luar, fokuskan peta di dalam iframe
     useEffect(() => {
       if (selectedGem && iframeRef.current?.contentWindow) {
         sendCommand('FOCUS_GEM', { id: selectedGem.id });

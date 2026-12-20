@@ -10,6 +10,16 @@ export { tokenStorage };
 const DEFAULT_SUPABASE_AVATAR =
   'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=200&auto=format&fit=crop&q=80';
 
+function isNetworkFetchError(message?: string): boolean {
+  const m = (message || '').toLowerCase();
+  return (
+    m.includes('failed to fetch') ||
+    m.includes('network request failed') ||
+    m.includes('fetch failed') ||
+    m.includes('load failed')
+  );
+}
+
 /**
  * Memetakan objek user dari Supabase Auth ke tipe User aplikasi LokalTrip.
  */
@@ -207,8 +217,12 @@ class AuthService {
         await this.persistUserSession(supabaseUser);
         return { success: true, user: supabaseUser, access_token: accessToken };
       } else if (error && isSupabaseConfigured()) {
-        console.warn('Supabase signInWithPassword gagal:', error.message);
-        return { success: false, message: error.message };
+        if (isNetworkFetchError(error.message)) {
+          console.warn('Supabase tidak dapat dijangkau (fallback ke akun lokal):', error.message);
+        } else {
+          console.warn('Supabase signInWithPassword gagal:', error.message);
+          return { success: false, message: error.message };
+        }
       }
     } catch (sbErr) {
       console.warn('Supabase connection attempt error:', sbErr);
@@ -368,8 +382,12 @@ class AuthService {
         });
 
         if (error) {
-          console.warn('Supabase signUp gagal:', error.message);
-          return { success: false, message: error.message };
+          if (isNetworkFetchError(error.message)) {
+            console.warn('Supabase signUp tidak dapat dijangkau (fallback ke akun lokal):', error.message);
+          } else {
+            console.warn('Supabase signUp gagal:', error.message);
+            return { success: false, message: error.message };
+          }
         }
 
         if (data?.session?.access_token && data?.user) {

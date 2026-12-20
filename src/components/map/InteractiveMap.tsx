@@ -12,12 +12,18 @@ import { router } from 'expo-router';
 import { HiddenGem } from '../../types';
 import { Colors } from '../../constants/Theme';
 import { MapLeaflet, MapLeafletHandle } from './MapLeaflet';
+import type { LeafletUserLocation } from './leafletHtml';
 import { openDirections, formatCoordinatesDMS } from '../../utils/mapUtils';
 
 interface InteractiveMapProps {
   gems: HiddenGem[];
   selectedGem: HiddenGem | null;
   onSelectGem: (gem: HiddenGem) => void;
+  userLocation?: LeafletUserLocation | null;
+  nearestGemId?: string | null;
+  recommendedGemIds?: string[];
+  distanceMap?: Record<string, string>;
+  onRequestUserLocation?: () => void;
   onTouchStart?: () => void;
   onTouchEnd?: () => void;
 }
@@ -26,6 +32,11 @@ export const InteractiveMap: React.FC<InteractiveMapProps> = ({
   gems,
   selectedGem,
   onSelectGem,
+  userLocation = null,
+  nearestGemId = null,
+  recommendedGemIds = [],
+  distanceMap = {},
+  onRequestUserLocation,
   onTouchStart,
   onTouchEnd,
 }) => {
@@ -34,20 +45,22 @@ export const InteractiveMap: React.FC<InteractiveMapProps> = ({
   const [tileLayer, setTileLayer] = useState<'streets' | 'satellite'>('streets');
   const [isExpanded, setIsExpanded] = useState<boolean>(false);
 
-  const handleResetCenter = () => {
-    if (selectedGem?.mapCoords) {
-      // Pusatkan ke destinasi terpilih yang sedang aktif dengan zoom optimal & popup
-      mapLeafletRef.current?.resetView({
-        lat: selectedGem.mapCoords.lat,
-        lng: selectedGem.mapCoords.lng,
-        id: selectedGem.id,
-        zoom: 10,
-      });
-    } else {
-      // Jika tidak ada destinasi spesifik, rentangkan peta mencakup semua marker
-      mapLeafletRef.current?.resetView();
+  const handleFitAll = () => {
+    mapLeafletRef.current?.fitAll();
+  };
+
+  const handleCenterToUser = () => {
+    if (userLocation) {
+      mapLeafletRef.current?.centerToUser();
+    } else if (onRequestUserLocation) {
+      onRequestUserLocation();
     }
   };
+
+  const selectedDistance = selectedGem ? distanceMap[selectedGem.id] : undefined;
+  const isSelectedNearest = !!selectedGem && selectedGem.id === nearestGemId;
+  const isSelectedRecommended =
+    !!selectedGem && recommendedGemIds.includes(selectedGem.id);
 
   const currentMapHeight = isExpanded ? 500 : 340;
 
@@ -100,15 +113,38 @@ export const InteractiveMap: React.FC<InteractiveMapProps> = ({
 
             <View style={styles.rightFloatingActions}>
               <Pressable
-                onPress={handleResetCenter}
+                onPress={handleCenterToUser}
+                style={({ pressed }) => [
+                  styles.userLocBtn,
+                  !userLocation && styles.userLocBtnIdle,
+                  pressed && styles.recenterBtnPressed,
+                ]}
+                hitSlop={6}
+                accessibilityLabel="Fokus ke Lokasi Pengguna">
+                <Ionicons
+                  name="navigate"
+                  size={13}
+                  color={userLocation ? '#FFFFFF' : '#2563EB'}
+                />
+                <Text
+                  style={[
+                    styles.userLocBtnText,
+                    !userLocation && styles.userLocBtnTextIdle,
+                  ]}>
+                  Saya
+                </Text>
+              </Pressable>
+
+              <Pressable
+                onPress={handleFitAll}
                 style={({ pressed }) => [
                   styles.recenterBtn,
                   pressed && styles.recenterBtnPressed,
                 ]}
-                hitSlop={8}
-                accessibilityLabel="Pusatkan Peta ke Destinasi">
-                <Ionicons name="locate" size={14} color={Colors.primary} />
-                <Text style={styles.recenterBtnText}>Pusatkan</Text>
+                hitSlop={6}
+                accessibilityLabel="Tampilkan Semua Spot di Peta">
+                <Ionicons name="scan-outline" size={13} color={Colors.primary} />
+                <Text style={styles.recenterBtnText}>Semua</Text>
               </Pressable>
 
               <View style={styles.layerSwitcher}>
@@ -159,6 +195,10 @@ export const InteractiveMap: React.FC<InteractiveMapProps> = ({
             gems={gems}
             selectedGem={selectedGem}
             onSelectGem={onSelectGem}
+            userLocation={userLocation}
+            nearestGemId={nearestGemId}
+            recommendedGemIds={recommendedGemIds}
+            distanceMap={distanceMap}
             mapType={tileLayer}
             height={currentMapHeight}
           />
@@ -180,10 +220,22 @@ export const InteractiveMap: React.FC<InteractiveMapProps> = ({
 
           <View style={styles.previewContent}>
             <View style={styles.previewHeader}>
-              <View style={styles.previewCategory}>
-                <Text style={styles.previewCategoryText}>
-                  {selectedGem.category}
-                </Text>
+              <View style={styles.previewBadgeGroup}>
+                <View style={styles.previewCategory}>
+                  <Text style={styles.previewCategoryText}>
+                    {selectedGem.category}
+                  </Text>
+                </View>
+                {isSelectedNearest && (
+                  <View style={styles.nearestMiniBadge}>
+                    <Text style={styles.nearestMiniBadgeText}>Terdekat</Text>
+                  </View>
+                )}
+                {!isSelectedNearest && isSelectedRecommended && (
+                  <View style={styles.recMiniBadge}>
+                    <Text style={styles.recMiniBadgeText}>Rekomendasi</Text>
+                  </View>
+                )}
               </View>
               <View style={styles.previewRating}>
                 <Ionicons name="star" size={12} color={Colors.accent} />
@@ -204,8 +256,20 @@ export const InteractiveMap: React.FC<InteractiveMapProps> = ({
               <Ionicons name="location-sharp" size={12} color={Colors.primary} />
               <Text style={styles.previewLocationText} numberOfLines={1}>
                 {selectedGem.city}, {selectedGem.province}
+                {selectedDistance ? ` • ${selectedDistance}` : ''}
               </Text>
             </View>
+
+            {/* Activity Tags (Cocok Sunrise, Sunset, Camp, dll.) */}
+            {selectedGem.activities && selectedGem.activities.length > 0 && (
+              <View style={styles.activityTagsRow}>
+                {selectedGem.activities.slice(0, 3).map((act) => (
+                  <View key={act} style={styles.activityTagPill}>
+                    <Text style={styles.activityTagText}>{act}</Text>
+                  </View>
+                ))}
+              </View>
+            )}
 
             {/* GPS Coordinates Badge */}
             <Text style={styles.coordsText}>
@@ -341,6 +405,33 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
   },
+  userLocBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#2563EB',
+    paddingHorizontal: 9,
+    paddingVertical: 5,
+    borderRadius: 8,
+    elevation: 2,
+    shadowColor: '#2563EB',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.25,
+    shadowRadius: 3,
+  },
+  userLocBtnIdle: {
+    backgroundColor: 'rgba(255, 255, 255, 0.95)',
+    borderWidth: 1,
+    borderColor: '#93C5FD',
+  },
+  userLocBtnText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  userLocBtnTextIdle: {
+    color: '#2563EB',
+  },
   recenterBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -429,12 +520,41 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 6,
+  },
+  previewBadgeGroup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    flexShrink: 1,
   },
   previewCategory: {
     backgroundColor: Colors.surfaceSubtle,
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 6,
+  },
+  nearestMiniBadge: {
+    backgroundColor: '#D1FAE5',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  nearestMiniBadgeText: {
+    fontSize: 9.5,
+    fontWeight: '800',
+    color: '#065F46',
+  },
+  recMiniBadge: {
+    backgroundColor: '#FEF3C7',
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  recMiniBadgeText: {
+    fontSize: 9.5,
+    fontWeight: '800',
+    color: '#92400E',
   },
   previewCategoryText: {
     fontSize: 10,
@@ -469,6 +589,26 @@ const styles = StyleSheet.create({
     fontSize: 10,
     color: Colors.textMuted,
     fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
+  },
+  activityTagsRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 4,
+    marginTop: 2,
+    marginBottom: 2,
+  },
+  activityTagPill: {
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    paddingHorizontal: 6,
+    paddingVertical: 1.5,
+    borderRadius: 6,
+  },
+  activityTagText: {
+    fontSize: 9.5,
+    fontWeight: '700',
+    color: '#1D4ED8',
   },
   actionButtonsRow: {
     flexDirection: 'row',
