@@ -2,8 +2,9 @@ import React from 'react';
 import { View, Text, StyleSheet, Image, Pressable } from 'react-native';
 import { Ionicons, Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
+import { useColorScheme } from '@/components/useColorScheme';
 import { HiddenGem } from '../../types';
-import { Colors } from '../../constants/Theme';
+import { Colors, getThemeColors } from '../../constants/Theme';
 import { useApp } from '../../context/AppContext';
 
 import { openDirections } from '../../utils/mapUtils';
@@ -24,7 +25,9 @@ export const GemCard: React.FC<GemCardProps> = ({
   horizontal = false,
   onViewOnMap,
 }) => {
-  const { savedGemIds, toggleBookmarkGem } = useApp();
+  const systemScheme = useColorScheme();
+  const { savedGemIds, toggleBookmarkGem, userPreferences } = useApp();
+  const themeColors = getThemeColors(userPreferences.theme, systemScheme);
   const [imageError, setImageError] = React.useState(false);
   const isBookmarked = savedGemIds.includes(gem.id);
 
@@ -69,6 +72,7 @@ export const GemCard: React.FC<GemCardProps> = ({
         onPress={handleCardPress}
         style={({ pressed }) => [
           styles.horizontalCard,
+          { backgroundColor: themeColors.surface, borderColor: themeColors.border },
           pressed && styles.cardPressed,
         ]}>
         <View style={styles.horizontalImageContainer}>
@@ -97,7 +101,7 @@ export const GemCard: React.FC<GemCardProps> = ({
             </Text>
           </View>
 
-          <Text style={styles.horizontalTitle} numberOfLines={2}>
+          <Text style={[styles.horizontalTitle, { color: themeColors.text }]} numberOfLines={2}>
             {gemName}
           </Text>
 
@@ -119,7 +123,11 @@ export const GemCard: React.FC<GemCardProps> = ({
   return (
     <Pressable
       onPress={handleCardPress}
-      style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}>
+      style={({ pressed }) => [
+        styles.card,
+        { backgroundColor: themeColors.surface, borderColor: themeColors.border },
+        pressed && styles.cardPressed,
+      ]}>
       <View style={styles.imageContainer}>
         <Image
           source={{ uri: displayImage }}
@@ -171,11 +179,11 @@ export const GemCard: React.FC<GemCardProps> = ({
           </Text>
         </View>
 
-        <Text style={styles.title} numberOfLines={2}>
+        <Text style={[styles.title, { color: themeColors.text }]} numberOfLines={2}>
           {gemName}
         </Text>
 
-        <Text style={styles.description} numberOfLines={2}>
+        <Text style={[styles.description, { color: themeColors.textSecondary }]} numberOfLines={2}>
           {gemDesc}
         </Text>
 

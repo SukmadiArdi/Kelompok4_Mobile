@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -8,35 +9,25 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors } from '@/src/constants/Theme';
+import * as Location from 'expo-location';
+import { useColorScheme } from '@/components/useColorScheme';
+import { useApp } from '@/src/context/AppContext';
+import { getThemeColors } from '@/src/constants/Theme';
 import { NusantaraDestinationPoint } from '@/src/types';
 import { useDestinationWeather } from '@/src/hooks/useDestinationWeather';
 import { WeatherLocationSearch } from './WeatherLocationSearch';
 
 interface DestinationWeatherCardProps {
-  /** Daftar destinasi yang bisa dipilih (opsional, misalnya di halaman Beranda) */
   destinations?: NusantaraDestinationPoint[];
-  /** Koordinat default jika tidak menggunakan daftar pilihan */
   latitude?: number;
   longitude?: number;
   destinationName?: string;
-  /** Style wrapper tambahan */
   compact?: boolean;
 }
 
 const SHORT_MONTHS = [
-  'Jan',
-  'Feb',
-  'Mar',
-  'Apr',
-  'Mei',
-  'Jun',
-  'Jul',
-  'Agu',
-  'Sep',
-  'Okt',
-  'Nov',
-  'Des',
+  'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
+  'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
 ];
 
 function formatForecastDay(dateStr: string, index: number): string {
@@ -57,8 +48,15 @@ export const DestinationWeatherCard: React.FC<DestinationWeatherCardProps> = ({
   destinationName = 'Yogyakarta',
   compact = false,
 }) => {
+  const systemScheme = useColorScheme();
+  const { userPreferences } = useApp();
+  const themeColors = getThemeColors(userPreferences.theme, systemScheme);
+
   const [selectedPlace, setSelectedPlace] = useState<NusantaraDestinationPoint | null>(null);
-  const activeDest = destinations ? selectedPlace ?? destinations[0] : null;
+  const [gpsLoading, setGpsLoading] = useState(false);
+  const [gpsError, setGpsError] = useState('');
+
+  const activeDest = destinations ? selectedPlace ?? destinations[0] : selectedPlace;
 
   const activeLat = activeDest ? activeDest.lat : latitude;
   const activeLng = activeDest ? activeDest.lng : longitude;
@@ -70,36 +68,140 @@ export const DestinationWeatherCard: React.FC<DestinationWeatherCardProps> = ({
     activeName
   );
 
+  const handleUseCurrentLocation = async () => {
+    setGpsLoading(true);
+    setGpsError('');
+    try {
+      const { status } = await Location.requestForegroundPermissionsAsync();
+      if (status !== 'granted') {
+        setGpsError('Izin lokasi ditolak. Aktifkan izin lokasi untuk cek cuaca sekitar Anda.');
+        return;
+      }
+
+      const pos = await Location.getCurrentPositionAsync({
+        accuracy: Location.Accuracy.Balanced,
+      });
+
+      let label = 'Lokasi Saya';
+      let regionLabel = 'GPS Saat Ini';
+      if (Platform.OS !== 'web') {
+        try {
+          const geo = await Location.reverseGeocodeAsync({
+            latitude: pos.coords.latitude,
+            longitude: pos.coords.longitude,
+          });
+          if (geo && geo.length > 0) {
+            const first = geo[0];
+            label = first.district || first.subregion || first.city || 'Lokasi Saya';
+            regionLabel = [first.city, first.region].filter(Boolean).join(', ') || 'GPS Saat Ini';
+          }
+        } catch {
+          // Koordinat tetap dipakai meski reverse geocode gagal
+        }
+      }
+
+      setSelectedPlace({
+        id: 'current-gps',
+        name: label,
+        region: regionLabel,
+        lat: pos.coords.latitude,
+        lng: pos.coords.longitude,
+      });
+    } catch {
+      setGpsError('Gagal membaca GPS perangkat. Pastikan layanan lokasi aktif.');
+    } finally {
+      setGpsLoading(false);
+    }
+  };
+
   return (
-    <View style={[styles.card, compact && styles.cardCompact]}>
+    <View
+      style={[
+        styles.card,
+        compact && styles.cardCompact,
+        {
+          backgroundColor: themeColors.surface,
+          borderColor: themeColors.border,
+        },
+      ]}>
       {/* Header Row */}
       <View style={styles.headerRow}>
         <View style={styles.titleBlock}>
           <View style={styles.apiBadge}>
-            <View style={styles.liveDot} />
-            <Text style={styles.apiBadgeText}>EXTERNAL API • OPEN-METEO</Text>
+            <View style={[styles.liveDot, { backgroundColor: themeColors.success }]} />
+            <Text style={[styles.apiBadgeText, { color: themeColors.ocean }]}>
+              PREDIKSI CUACA LIVE • SE-INDONESIA
+            </Text>
           </View>
-          <Text style={styles.cardTitle}>Cuaca Destinasi {activeName}</Text>
+          <Text style={[styles.cardTitle, { color: themeColors.text }]}>
+            Cuaca {activeName}
+          </Text>
         </View>
 
-        <Pressable
-          onPress={refresh}
-          disabled={loading}
-          hitSlop={8}
-          style={({ pressed }) => [
-            styles.refreshBtn,
-            pressed && styles.pressed,
-          ]}>
-          <Ionicons
-            name="refresh"
-            size={16}
-            color={loading ? Colors.textMuted : Colors.ocean}
-          />
-        </Pressable>
+        <View style={styles.headerActions}>
+          <Pressable
+            onPress={() => void handleUseCurrentLocation()}
+            disabled={gpsLoading}
+            style={({ pressed }) => [
+              styles.gpsBtn,
+              {
+                backgroundColor:
+                  activeDest?.id === 'current-gps'
+                    ? themeColors.ocean
+                    : themeColors.oceanLight,
+              },
+              pressed && styles.pressed,
+            ]}>
+            {gpsLoading ? (
+              <ActivityIndicator size="small" color={themeColors.ocean} />
+            ) : (
+              <>
+                <Ionicons
+                  name="navigate"
+                  size={13}
+                  color={activeDest?.id === 'current-gps' ? '#FFFFFF' : themeColors.ocean}
+                />
+                <Text
+                  style={[
+                    styles.gpsBtnText,
+                    {
+                      color: activeDest?.id === 'current-gps' ? '#FFFFFF' : themeColors.ocean,
+                    },
+                  ]}>
+                  Lokasi Saya
+                </Text>
+              </>
+            )}
+          </Pressable>
+
+          <Pressable
+            onPress={refresh}
+            disabled={loading}
+            hitSlop={8}
+            style={({ pressed }) => [
+              styles.refreshBtn,
+              { backgroundColor: themeColors.oceanLight },
+              pressed && styles.pressed,
+            ]}>
+            <Ionicons
+              name="refresh"
+              size={16}
+              color={loading ? themeColors.textMuted : themeColors.ocean}
+            />
+          </Pressable>
+        </View>
       </View>
 
-      {/* Optional Nusantara Destination Selector */}
+      {gpsError ? (
+        <Text style={[styles.gpsErrorText, { color: themeColors.danger }]}>
+          {gpsError}
+        </Text>
+      ) : null}
+
+      {/* Pencarian Bebas Kota / Kecamatan se-Indonesia */}
       {destinations && <WeatherLocationSearch onSelect={setSelectedPlace} />}
+
+      {/* Pilihan Cepat Destinasi Populer */}
       {destinations && destinations.length > 0 && (
         <ScrollView
           horizontal
@@ -115,12 +217,20 @@ export const DestinationWeatherCard: React.FC<DestinationWeatherCardProps> = ({
                 onPress={() => setSelectedPlace(dest)}
                 style={[
                   styles.destPill,
-                  isSelected && styles.destPillActive,
+                  {
+                    backgroundColor: isSelected
+                      ? themeColors.oceanLight
+                      : themeColors.surfaceSubtle,
+                    borderColor: isSelected ? themeColors.ocean : themeColors.border,
+                  },
                 ]}>
                 <Text
                   style={[
                     styles.destPillText,
-                    isSelected && styles.destPillTextActive,
+                    {
+                      color: isSelected ? themeColors.ocean : themeColors.textSecondary,
+                      fontWeight: isSelected ? '700' : '600',
+                    },
                   ]}>
                   {dest.name}
                 </Text>
@@ -133,85 +243,115 @@ export const DestinationWeatherCard: React.FC<DestinationWeatherCardProps> = ({
       {/* Body States */}
       {loading ? (
         <View style={styles.stateBox}>
-          <ActivityIndicator size="small" color={Colors.ocean} />
-          <Text style={styles.stateText}>
+          <ActivityIndicator size="small" color={themeColors.ocean} />
+          <Text style={[styles.stateText, { color: themeColors.textSecondary }]}>
             Mengambil data cuaca langsung untuk {activeName}...
           </Text>
         </View>
       ) : error ? (
-        <View style={styles.errorBox}>
-          <Ionicons name="cloud-offline-outline" size={24} color={Colors.danger} />
-          <Text style={styles.errorTitle}>Gagal Memuat Cuaca</Text>
-          <Text style={styles.errorDesc}>{error}</Text>
+        <View style={[styles.errorBox, { backgroundColor: themeColors.dangerLight }]}>
+          <Ionicons name="cloud-offline-outline" size={24} color={themeColors.danger} />
+          <Text style={[styles.errorTitle, { color: themeColors.danger }]}>
+            Gagal Memuat Cuaca
+          </Text>
+          <Text style={[styles.errorDesc, { color: themeColors.textSecondary }]}>
+            {error}
+          </Text>
           <Pressable
             onPress={refresh}
-            style={({ pressed }) => [styles.retryBtn, pressed && styles.pressed]}>
-            <Ionicons name="refresh" size={14} color={Colors.surface} />
+            style={({ pressed }) => [
+              styles.retryBtn,
+              { backgroundColor: themeColors.primary },
+              pressed && styles.pressed,
+            ]}>
+            <Ionicons name="refresh" size={14} color="#FFFFFF" />
             <Text style={styles.retryBtnText}>Coba Lagi</Text>
           </Pressable>
         </View>
       ) : weather ? (
         <>
-          {/* Current Weather Main Row */}
           <View style={styles.mainWeatherRow}>
             <View style={styles.tempGroup}>
-              <View style={styles.weatherIconCircle}>
+              <View
+                style={[
+                  styles.weatherIconCircle,
+                  { backgroundColor: themeColors.accentLight },
+                ]}>
                 <Ionicons
                   name={weather.weatherIcon as keyof typeof Ionicons.glyphMap}
                   size={28}
-                  color={Colors.accent}
+                  color={themeColors.accent}
                 />
               </View>
               <View>
-                <Text style={styles.tempValue}>
+                <Text style={[styles.tempValue, { color: themeColors.text }]}>
                   {weather.temperatureC.toFixed(1)}°C
                 </Text>
-                <Text style={styles.weatherLabel}>{weather.weatherLabel}</Text>
+                <Text style={[styles.weatherLabel, { color: themeColors.textSecondary }]}>
+                  {weather.weatherLabel}
+                </Text>
               </View>
             </View>
 
             <View style={styles.metricsCol}>
               <View style={styles.metricItem}>
-                <Ionicons name="water-outline" size={14} color={Colors.ocean} />
-                <Text style={styles.metricText}>
+                <Ionicons name="water-outline" size={14} color={themeColors.ocean} />
+                <Text style={[styles.metricText, { color: themeColors.textSecondary }]}>
                   Lembap {weather.humidityPercent}%
                 </Text>
               </View>
               <View style={styles.metricItem}>
-                <Ionicons name="speedometer-outline" size={14} color={Colors.primary} />
-                <Text style={styles.metricText}>
+                <Ionicons name="speedometer-outline" size={14} color={themeColors.primary} />
+                <Text style={[styles.metricText, { color: themeColors.textSecondary }]}>
                   Angin {weather.windSpeedKmh} km/j
                 </Text>
               </View>
               <View style={styles.metricItem}>
-                <Ionicons name="location-outline" size={14} color={Colors.textSecondary} />
-                <Text style={styles.metricText}>
+                <Ionicons name="location-outline" size={14} color={themeColors.textSecondary} />
+                <Text style={[styles.metricText, { color: themeColors.textSecondary }]}>
                   {weather.elevationM} mdpl ({weather.timezone})
                 </Text>
               </View>
             </View>
           </View>
 
-          {/* Travel Advice */}
-          <View style={styles.adviceBox}>
-            <Ionicons name="compass-outline" size={16} color={Colors.ocean} />
-            <Text style={styles.adviceText}>{weather.travelAdvice}</Text>
+          <View
+            style={[
+              styles.adviceBox,
+              {
+                backgroundColor: themeColors.oceanLight,
+                borderColor: themeColors.border,
+              },
+            ]}>
+            <Ionicons name="compass-outline" size={16} color={themeColors.ocean} />
+            <Text style={[styles.adviceText, { color: themeColors.text }]}>
+              {weather.travelAdvice}
+            </Text>
           </View>
 
-          {/* 3-Day Forecast Row */}
           {weather.dailyForecasts.length > 0 && (
             <View style={styles.forecastRow}>
               {weather.dailyForecasts.map((day, idx) => (
-                <View key={day.date} style={styles.forecastItem}>
-                  <Text style={styles.forecastDay}>
+                <View
+                  key={day.date}
+                  style={[
+                    styles.forecastItem,
+                    {
+                      backgroundColor: themeColors.surfaceSubtle,
+                      borderColor: themeColors.border,
+                    },
+                  ]}>
+                  <Text style={[styles.forecastDay, { color: themeColors.textSecondary }]}>
                     {formatForecastDay(day.date, idx)}
                   </Text>
-                  <Text style={styles.forecastTemp}>
+                  <Text style={[styles.forecastTemp, { color: themeColors.text }]}>
                     {Math.round(day.tempMinC)}° – {Math.round(day.tempMaxC)}°C
                   </Text>
                   <View style={styles.rainRow}>
-                    <Ionicons name="rainy-outline" size={11} color={Colors.ocean} />
-                    <Text style={styles.rainText}>{day.rainChancePercent}%</Text>
+                    <Ionicons name="rainy-outline" size={11} color={themeColors.ocean} />
+                    <Text style={[styles.rainText, { color: themeColors.ocean }]}>
+                      {day.rainChancePercent}%
+                    </Text>
                   </View>
                 </View>
               ))}
@@ -227,11 +367,9 @@ const styles = StyleSheet.create({
   card: {
     marginHorizontal: 20,
     marginBottom: 18,
-    backgroundColor: Colors.surface,
     borderRadius: 18,
     padding: 16,
     borderWidth: 1,
-    borderColor: Colors.border,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.05,
@@ -247,9 +385,29 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'flex-start',
     marginBottom: 10,
+    gap: 8,
   },
-  titleBlock: {
-    flex: 1,
+  titleBlock: { flex: 1 },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  gpsBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    height: 32,
+    borderRadius: 16,
+  },
+  gpsBtnText: {
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  gpsErrorText: {
+    fontSize: 11.5,
+    marginBottom: 8,
   },
   apiBadge: {
     flexDirection: 'row',
@@ -261,24 +419,20 @@ const styles = StyleSheet.create({
     width: 7,
     height: 7,
     borderRadius: 3.5,
-    backgroundColor: Colors.success,
   },
   apiBadgeText: {
     fontSize: 10,
     fontWeight: '700',
-    color: Colors.ocean,
     letterSpacing: 0.4,
   },
   cardTitle: {
     fontSize: 16,
     fontWeight: '800',
-    color: Colors.text,
   },
   refreshBtn: {
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: Colors.oceanLight,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -294,22 +448,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 999,
-    backgroundColor: Colors.surfaceSubtle,
     borderWidth: 1,
-    borderColor: Colors.border,
-  },
-  destPillActive: {
-    backgroundColor: Colors.oceanLight,
-    borderColor: Colors.ocean,
   },
   destPillText: {
     fontSize: 12,
-    fontWeight: '600',
-    color: Colors.textSecondary,
-  },
-  destPillTextActive: {
-    color: Colors.ocean,
-    fontWeight: '700',
   },
   stateBox: {
     paddingVertical: 20,
@@ -319,13 +461,11 @@ const styles = StyleSheet.create({
   },
   stateText: {
     fontSize: 12,
-    color: Colors.textSecondary,
     textAlign: 'center',
   },
   errorBox: {
     paddingVertical: 14,
     paddingHorizontal: 12,
-    backgroundColor: Colors.dangerLight,
     borderRadius: 12,
     alignItems: 'center',
     gap: 6,
@@ -333,57 +473,51 @@ const styles = StyleSheet.create({
   errorTitle: {
     fontSize: 13,
     fontWeight: '700',
-    color: Colors.danger,
   },
   errorDesc: {
     fontSize: 12,
-    color: Colors.textSecondary,
     textAlign: 'center',
   },
   retryBtn: {
+    marginTop: 4,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    marginTop: 4,
-    backgroundColor: Colors.primary,
     paddingHorizontal: 14,
-    paddingVertical: 7,
+    paddingVertical: 8,
     borderRadius: 10,
   },
   retryBtnText: {
+    color: '#FFFFFF',
     fontSize: 12,
     fontWeight: '700',
-    color: Colors.surface,
   },
   mainWeatherRow: {
     flexDirection: 'row',
-    alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 12,
+    alignItems: 'center',
     marginBottom: 12,
+    gap: 10,
   },
   tempGroup: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 12,
   },
   weatherIconCircle: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: Colors.accentLight,
+    width: 50,
+    height: 50,
+    borderRadius: 16,
     alignItems: 'center',
     justifyContent: 'center',
   },
   tempValue: {
-    fontSize: 22,
+    fontSize: 24,
     fontWeight: '800',
-    color: Colors.text,
   },
   weatherLabel: {
     fontSize: 12,
     fontWeight: '600',
-    color: Colors.textSecondary,
   },
   metricsCol: {
     gap: 4,
@@ -396,25 +530,22 @@ const styles = StyleSheet.create({
   },
   metricText: {
     fontSize: 11,
-    color: Colors.textSecondary,
-    fontWeight: '500',
+    fontWeight: '600',
   },
   adviceBox: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: Colors.oceanLight,
-    borderRadius: 10,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
+    padding: 10,
+    borderRadius: 12,
+    borderWidth: 1,
     marginBottom: 12,
   },
   adviceText: {
     flex: 1,
-    fontSize: 11,
-    color: '#0369A1',
+    fontSize: 11.5,
     lineHeight: 16,
-    fontWeight: '500',
+    fontWeight: '600',
   },
   forecastRow: {
     flexDirection: 'row',
@@ -422,25 +553,19 @@ const styles = StyleSheet.create({
   },
   forecastItem: {
     flex: 1,
-    backgroundColor: Colors.surfaceSubtle,
-    borderRadius: 10,
-    paddingVertical: 8,
-    paddingHorizontal: 6,
-    alignItems: 'center',
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: Colors.borderLight,
+    padding: 9,
+    alignItems: 'center',
+    gap: 3,
   },
   forecastDay: {
-    fontSize: 11,
+    fontSize: 10.5,
     fontWeight: '700',
-    color: Colors.text,
-    marginBottom: 2,
   },
   forecastTemp: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: Colors.textSecondary,
-    marginBottom: 2,
+    fontSize: 12,
+    fontWeight: '800',
   },
   rainRow: {
     flexDirection: 'row',
@@ -448,9 +573,9 @@ const styles = StyleSheet.create({
     gap: 3,
   },
   rainText: {
-    fontSize: 10,
-    color: Colors.ocean,
-    fontWeight: '600',
+    fontSize: 10.5,
+    fontWeight: '700',
   },
 });
 
+export default DestinationWeatherCard;

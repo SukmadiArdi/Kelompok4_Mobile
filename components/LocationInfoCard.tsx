@@ -9,7 +9,9 @@ import {
   StyleProp,
 } from 'react-native';
 import { Ionicons, Feather } from '@expo/vector-icons';
-import { Colors } from '@/src/constants/Theme';
+import { useColorScheme } from '@/components/useColorScheme';
+import { useApp } from '@/src/context/AppContext';
+import { Colors, getThemeColors } from '@/src/constants/Theme';
 import type { UseLokaltripLocationReturn } from '@/hooks/useLokaltripLocation';
 
 export interface LocationInfoCardProps {
@@ -38,6 +40,10 @@ export function LocationInfoCard({
 }: LocationInfoCardProps) {
   const { location, accuracy, address, loading, error, refreshLocation } = gps;
 
+  const systemScheme = useColorScheme();
+  const { userPreferences } = useApp();
+  const themeColors = getThemeColors(userPreferences.theme, systemScheme);
+
   const [isExpanded, setIsExpanded] = useState(defaultExpanded);
 
   // Format akurasi dalam meter (misal: ±4.5 m)
@@ -49,7 +55,15 @@ export function LocationInfoCard({
   const isHighAccuracy = typeof accuracy === 'number' && accuracy <= 15;
 
   return (
-    <View style={[styles.card, style]}>
+    <View
+      style={[
+        styles.card,
+        {
+          backgroundColor: themeColors.surface,
+          borderColor: themeColors.border,
+        },
+        style,
+      ]}>
       {/* Header Kartu - Dapat diklik untuk membuka/menutup rincian */}
       <TouchableOpacity
         style={styles.headerRow}
@@ -58,12 +72,12 @@ export function LocationInfoCard({
         accessibilityLabel="Buka atau tutup rincian koordinat GPS"
       >
         <View style={styles.titleGroup}>
-          <View style={styles.iconCircle}>
-            <Ionicons name="navigate-circle" size={22} color={Colors.primary} />
+          <View style={[styles.iconCircle, { backgroundColor: themeColors.primaryLight }]}>
+            <Ionicons name="navigate-circle" size={22} color={themeColors.primary} />
           </View>
           <View style={styles.titleTextCol}>
-            <Text style={styles.cardTitle}>{title}</Text>
-            <Text style={styles.cardSubtitle} numberOfLines={1}>
+            <Text style={[styles.cardTitle, { color: themeColors.text }]}>{title}</Text>
+            <Text style={[styles.cardSubtitle, { color: themeColors.textSecondary }]} numberOfLines={1}>
               {isExpanded
                 ? 'Deteksi posisi & alamat penjelajah LokalTrip'
                 : address || 'Ketuk untuk rincian koordinat'}

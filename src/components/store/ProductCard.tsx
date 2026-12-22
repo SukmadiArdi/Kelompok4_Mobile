@@ -2,8 +2,9 @@ import React from 'react';
 import { View, Text, StyleSheet, Image, Pressable } from 'react-native';
 import { Ionicons, Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
+import { useColorScheme } from '@/components/useColorScheme';
 import { ArtisanProduct } from '../../types';
-import { Colors } from '../../constants/Theme';
+import { Colors, getThemeColors } from '../../constants/Theme';
 import { useApp } from '../../context/AppContext';
 
 interface ProductCardProps {
@@ -20,7 +21,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   product,
   horizontal = false,
 }) => {
-  const { addToCart, favoriteProductIds, toggleFavoriteProduct } = useApp();
+  const systemScheme = useColorScheme();
+  const { addToCart, favoriteProductIds, toggleFavoriteProduct, userPreferences } = useApp();
+  const themeColors = getThemeColors(userPreferences.theme, systemScheme);
   const [imageError, setImageError] = React.useState(false);
   const isFavorite = favoriteProductIds.includes(product.id);
 
@@ -58,6 +61,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         onPress={handleCardPress}
         style={({ pressed }) => [
           styles.horizontalCard,
+          { backgroundColor: themeColors.surface, borderColor: themeColors.border },
           pressed && styles.cardPressed,
         ]}>
         <View style={styles.horizontalImageContainer}>
@@ -76,7 +80,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         </View>
 
         <View style={styles.horizontalContent}>
-          <Text style={styles.horizontalTitle} numberOfLines={2}>
+          <Text style={[styles.horizontalTitle, { color: themeColors.text }]} numberOfLines={2}>
             {prodName}
           </Text>
 
@@ -108,7 +112,11 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   return (
     <Pressable
       onPress={handleCardPress}
-      style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}>
+      style={({ pressed }) => [
+        styles.card,
+        { backgroundColor: themeColors.surface, borderColor: themeColors.border },
+        pressed && styles.cardPressed,
+      ]}>
       <View style={styles.imageContainer}>
         <Image
           source={{ uri: displayImage }}
@@ -155,7 +163,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           </View>
         </View>
 
-        <Text style={styles.title} numberOfLines={2}>
+        <Text style={[styles.title, { color: themeColors.text }]} numberOfLines={2}>
           {prodName}
         </Text>
 

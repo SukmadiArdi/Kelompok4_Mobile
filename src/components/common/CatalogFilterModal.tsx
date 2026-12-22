@@ -8,7 +8,9 @@ import {
   View,
 } from 'react-native';
 import { Feather, Ionicons } from '@expo/vector-icons';
-import { Colors } from '@/src/constants/Theme';
+import { useColorScheme } from '@/components/useColorScheme';
+import { useApp } from '@/src/context/AppContext';
+import { Colors, getThemeColors } from '@/src/constants/Theme';
 
 export interface FilterPillOption<T extends string = string> {
   label: string;
@@ -55,6 +57,10 @@ export function CatalogFilterModal<TSort extends string, TPrice extends string>(
   onApply,
   onClose,
 }: CatalogFilterModalProps<TSort, TPrice>) {
+  const systemScheme = useColorScheme();
+  const { userPreferences } = useApp();
+  const themeColors = getThemeColors(userPreferences.theme, systemScheme);
+
   return (
     <Modal
       visible={visible}
@@ -68,21 +74,21 @@ export function CatalogFilterModal<TSort extends string, TPrice extends string>(
           accessibilityRole="button"
           accessibilityLabel="Tutup filter"
         />
-        <View style={styles.sheet}>
-          <View style={styles.handle} />
+        <View style={[styles.sheet, { backgroundColor: themeColors.surface }]}>
+          <View style={[styles.handle, { backgroundColor: themeColors.border }]} />
 
           <View style={styles.header}>
             <View style={styles.headerText}>
-              <Text style={styles.title}>{title}</Text>
-              <Text style={styles.subtitle}>{subtitle}</Text>
+              <Text style={[styles.title, { color: themeColors.text }]}>{title}</Text>
+              <Text style={[styles.subtitle, { color: themeColors.textSecondary }]}>{subtitle}</Text>
             </View>
             <Pressable
               onPress={onClose}
               hitSlop={8}
               accessibilityRole="button"
               accessibilityLabel="Tutup modal filter"
-              style={styles.closeBtn}>
-              <Feather name="x" size={18} color={Colors.textSecondary} />
+              style={[styles.closeBtn, { backgroundColor: themeColors.surfaceSubtle }]}>
+              <Feather name="x" size={18} color={themeColors.textSecondary} />
             </Pressable>
           </View>
 

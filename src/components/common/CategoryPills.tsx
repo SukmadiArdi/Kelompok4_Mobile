@@ -1,6 +1,8 @@
 import React from 'react';
 import { ScrollView, Text, StyleSheet, Pressable } from 'react-native';
-import { Colors } from '../../constants/Theme';
+import { useColorScheme } from '@/components/useColorScheme';
+import { useApp } from '../../context/AppContext';
+import { Colors, getThemeColors } from '../../constants/Theme';
 
 interface CategoryPillsProps {
   categories: string[];
@@ -14,6 +16,10 @@ export const CategoryPills: React.FC<CategoryPillsProps> = ({
   activeCategory,
   onSelectCategory,
 }) => {
+  const systemScheme = useColorScheme();
+  const { userPreferences } = useApp();
+  const themeColors = getThemeColors(userPreferences.theme, systemScheme);
+
   return (
     <ScrollView
       horizontal
@@ -27,12 +33,17 @@ export const CategoryPills: React.FC<CategoryPillsProps> = ({
             onPress={() => onSelectCategory(cat)}
             style={[
               styles.pill,
-              isActive ? styles.pillActive : styles.pillInactive,
+              {
+                backgroundColor: isActive ? themeColors.primary : themeColors.surface,
+                borderColor: isActive ? themeColors.primary : themeColors.border,
+              },
             ]}>
             <Text
               style={[
                 styles.pillText,
-                isActive ? styles.pillTextActive : styles.pillTextInactive,
+                {
+                  color: isActive ? '#FFFFFF' : themeColors.textSecondary,
+                },
               ]}>
               {cat}
             </Text>

@@ -2,8 +2,10 @@ import React from 'react';
 import { View, Text, StyleSheet, Image, Pressable } from 'react-native';
 import { Feather, Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
+import { useColorScheme } from '@/components/useColorScheme';
+import { useApp } from '../../context/AppContext';
 import { Experience } from '../../types';
-import { Colors } from '../../constants/Theme';
+import { Colors, getThemeColors } from '../../constants/Theme';
 import { RatingStars } from '../common/RatingStars';
 
 interface ExperienceCardProps {
@@ -22,6 +24,9 @@ export const ExperienceCard: React.FC<ExperienceCardProps> = ({
   onBookPress,
   horizontal = false,
 }) => {
+  const systemScheme = useColorScheme();
+  const { userPreferences } = useApp();
+  const themeColors = getThemeColors(userPreferences.theme, systemScheme);
   const [imageError, setImageError] = React.useState(false);
 
   const formatPrice = (price?: number) => {
@@ -53,6 +58,7 @@ export const ExperienceCard: React.FC<ExperienceCardProps> = ({
         onPress={handleCardPress}
         style={({ pressed }) => [
           styles.horizontalCard,
+          { backgroundColor: themeColors.surface, borderColor: themeColors.border },
           pressed && styles.cardPressed,
         ]}>
         <View style={styles.horizontalImageContainer}>
@@ -74,7 +80,7 @@ export const ExperienceCard: React.FC<ExperienceCardProps> = ({
             </Text>
           </View>
 
-          <Text style={styles.horizontalTitle} numberOfLines={2}>
+          <Text style={[styles.horizontalTitle, { color: themeColors.text }]} numberOfLines={2}>
             {expTitle}
           </Text>
 
@@ -104,7 +110,11 @@ export const ExperienceCard: React.FC<ExperienceCardProps> = ({
   return (
     <Pressable
       onPress={handleCardPress}
-      style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}>
+      style={({ pressed }) => [
+        styles.card,
+        { backgroundColor: themeColors.surface, borderColor: themeColors.border },
+        pressed && styles.cardPressed,
+      ]}>
       <View style={styles.imageContainer}>
         <Image
           source={{ uri: displayImage }}
@@ -131,7 +141,7 @@ export const ExperienceCard: React.FC<ExperienceCardProps> = ({
           <RatingStars rating={expRating} count={expReviewCount} />
         </View>
 
-        <Text style={styles.title} numberOfLines={2}>
+        <Text style={[styles.title, { color: themeColors.text }]} numberOfLines={2}>
           {expTitle}
         </Text>
 

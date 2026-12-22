@@ -13,7 +13,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons, Feather } from '@expo/vector-icons';
-import { Colors } from '@/src/constants/Theme';
+import { useColorScheme } from '@/components/useColorScheme';
+import { Colors, getThemeColors } from '@/src/constants/Theme';
 import { useApp } from '@/src/context/AppContext';
 import { useTabBarBottomOffset } from '@/src/components/navigation/CustomTabBar';
 import { Header } from '@/src/components/common/Header';
@@ -108,7 +109,9 @@ function sortGems(
 }
 
 export default function MapScreen() {
-  const { gems, addHiddenGem, isLoading, isOnline, refreshApiData } = useApp();
+  const systemScheme = useColorScheme();
+  const { gems, addHiddenGem, isLoading, isOnline, refreshApiData, userPreferences } = useApp();
+  const themeColors = getThemeColors(userPreferences.theme, systemScheme);
   const gps = useLokaltripLocation();
   const tabBarOffset = useTabBarBottomOffset();
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
@@ -411,7 +414,7 @@ export default function MapScreen() {
   };
 
   return (
-    <SafeAreaView edges={['top']} style={styles.safeArea}>
+    <SafeAreaView edges={['top']} style={[styles.safeArea, { backgroundColor: themeColors.background }]}>
       <Header />
 
       <ScrollView
@@ -422,8 +425,8 @@ export default function MapScreen() {
           <RefreshControl
             refreshing={isLoading}
             onRefresh={refreshApiData}
-            colors={[Colors.primary]}
-            tintColor={Colors.primary}
+            colors={[themeColors.primary]}
+            tintColor={themeColors.primary}
           />
         }
         contentContainerStyle={[
@@ -433,40 +436,57 @@ export default function MapScreen() {
         {/* Title & Badge */}
         <View style={styles.titleSection}>
           <View style={styles.headerTopRow}>
-            <View style={styles.badge}>
-              <Ionicons name="sparkles" size={12} color={Colors.secondary} />
-              <Text style={styles.badgeText}>Eksplorasi Komunitas</Text>
+            <View style={[styles.badge, { backgroundColor: themeColors.secondaryLight }]}>
+              <Ionicons name="sparkles" size={12} color={themeColors.secondary} />
+              <Text style={[styles.badgeText, { color: themeColors.secondary }]}>
+                Eksplorasi Komunitas
+              </Text>
             </View>
-            <View style={styles.spotCountPill}>
-              <Ionicons name="compass-outline" size={13} color={Colors.primary} />
-              <Text style={styles.spotCountPillText}>
+            <View
+              style={[
+                styles.spotCountPill,
+                { backgroundColor: themeColors.surface, borderColor: themeColors.border },
+              ]}>
+              <Ionicons name="compass-outline" size={13} color={themeColors.primary} />
+              <Text style={[styles.spotCountPillText, { color: themeColors.text }]}>
                 {gems.length} Spot Terdaftar
               </Text>
             </View>
           </View>
 
-          <Text style={styles.pageTitle}>Hidden Gems Map</Text>
-          <Text style={styles.pageSubtitle}>
+          <Text style={[styles.pageTitle, { color: themeColors.text }]}>Hidden Gems Map</Text>
+          <Text style={[styles.pageSubtitle, { color: themeColors.textSecondary }]}>
             Temukan lokasi rahasia nusantara dengan review, koordinat GPS akurat, dan rute navigasi Google Maps.
           </Text>
 
           {/* Dedicated Full-Width Responsive Segmented Control */}
-          <View style={styles.segmentedControl}>
+          <View
+            style={[
+              styles.segmentedControl,
+              {
+                backgroundColor: themeColors.surfaceSubtle,
+                borderColor: themeColors.border,
+              },
+            ]}>
             <Pressable
               onPress={() => setViewMode('map')}
+              hitSlop={6}
               style={[
                 styles.segmentBtn,
-                viewMode === 'map' && styles.segmentBtnActive,
+                viewMode === 'map' && [
+                  styles.segmentBtnActive,
+                  { backgroundColor: themeColors.surface },
+                ],
               ]}>
               <Ionicons
                 name="map"
                 size={14}
-                color={viewMode === 'map' ? Colors.primary : Colors.textSecondary}
+                color={viewMode === 'map' ? themeColors.primary : themeColors.textSecondary}
               />
               <Text
                 style={[
                   styles.segmentText,
-                  viewMode === 'map' && styles.segmentTextActive,
+                  { color: viewMode === 'map' ? themeColors.primary : themeColors.textSecondary },
                 ]}>
                 Peta
               </Text>
@@ -474,19 +494,26 @@ export default function MapScreen() {
 
             <Pressable
               onPress={() => setViewMode('geofence')}
+              hitSlop={6}
               style={[
                 styles.segmentBtn,
-                viewMode === 'geofence' && styles.segmentBtnActive,
+                viewMode === 'geofence' && [
+                  styles.segmentBtnActive,
+                  { backgroundColor: themeColors.surface },
+                ],
               ]}>
               <Ionicons
                 name="navigate"
                 size={14}
-                color={viewMode === 'geofence' ? Colors.primary : Colors.textSecondary}
+                color={viewMode === 'geofence' ? themeColors.primary : themeColors.textSecondary}
               />
               <Text
                 style={[
                   styles.segmentText,
-                  viewMode === 'geofence' && styles.segmentTextActive,
+                  {
+                    color:
+                      viewMode === 'geofence' ? themeColors.primary : themeColors.textSecondary,
+                  },
                 ]}>
                 Geofence
               </Text>
@@ -494,19 +521,23 @@ export default function MapScreen() {
 
             <Pressable
               onPress={() => setViewMode('list')}
+              hitSlop={6}
               style={[
                 styles.segmentBtn,
-                viewMode === 'list' && styles.segmentBtnActive,
+                viewMode === 'list' && [
+                  styles.segmentBtnActive,
+                  { backgroundColor: themeColors.surface },
+                ],
               ]}>
               <Ionicons
                 name="grid"
                 size={14}
-                color={viewMode === 'list' ? Colors.primary : Colors.textSecondary}
+                color={viewMode === 'list' ? themeColors.primary : themeColors.textSecondary}
               />
               <Text
                 style={[
                   styles.segmentText,
-                  viewMode === 'list' && styles.segmentTextActive,
+                  { color: viewMode === 'list' ? themeColors.primary : themeColors.textSecondary },
                 ]}>
                 Daftar
               </Text>
@@ -780,6 +811,19 @@ export default function MapScreen() {
             <LokaltripMapView
               userLatitude={gps.location?.latitude ?? null}
               userLongitude={gps.location?.longitude ?? null}
+              customZones={filteredGems.map((g) => ({
+                id: g.id,
+                name: g.name,
+                category: g.category,
+                location: g.location,
+                city: g.city,
+                province: g.province,
+                latitude: g.mapCoords.lat,
+                longitude: g.mapCoords.lng,
+                radius: 500,
+                description: g.description,
+                image: g.image,
+              }))}
               onEnterGeofence={(zone) => {
                 console.log('[Geofence] Pengguna MASUK ke area wisata:', zone.name);
               }}
@@ -794,10 +838,10 @@ export default function MapScreen() {
         <View style={styles.listSection}>
           <View style={styles.sectionHeader}>
             <View style={styles.sectionTitleWrapper}>
-              <Text style={styles.sectionTitle} numberOfLines={1}>
+              <Text style={[styles.sectionTitle, { color: themeColors.text }]} numberOfLines={1}>
                 {getSectionTitle()}
               </Text>
-              <Text style={styles.sectionCount}>
+              <Text style={[styles.sectionCount, { color: themeColors.textSecondary }]}>
                 Menampilkan {filteredGems.length} dari {gems.length} destinasi
               </Text>
             </View>

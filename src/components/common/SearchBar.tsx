@@ -1,7 +1,9 @@
 import React from 'react';
 import { View, TextInput, StyleSheet, Pressable, Text } from 'react-native';
 import { Feather } from '@expo/vector-icons';
-import { Colors } from '../../constants/Theme';
+import { useColorScheme } from '@/components/useColorScheme';
+import { useApp } from '../../context/AppContext';
+import { Colors, getThemeColors } from '../../constants/Theme';
 
 interface SearchBarProps {
   value: string;
@@ -20,16 +22,27 @@ export const SearchBar: React.FC<SearchBarProps> = ({
   showFilter = true,
   filterBadgeCount = 0,
 }) => {
+  const systemScheme = useColorScheme();
+  const { userPreferences } = useApp();
+  const themeColors = getThemeColors(userPreferences.theme, systemScheme);
+
   return (
     <View style={styles.container}>
-      <View style={styles.inputContainer}>
-        <Feather name="search" size={18} color={Colors.textMuted} style={styles.searchIcon} />
+      <View
+        style={[
+          styles.inputContainer,
+          {
+            backgroundColor: themeColors.surface,
+            borderColor: themeColors.border,
+          },
+        ]}>
+        <Feather name="search" size={18} color={themeColors.textMuted} style={styles.searchIcon} />
         <TextInput
-          style={styles.input}
+          style={[styles.input, { color: themeColors.text }]}
           value={value}
           onChangeText={onChangeText}
           placeholder={placeholder}
-          placeholderTextColor={Colors.textMuted}
+          placeholderTextColor={themeColors.textMuted}
         />
         {value.length > 0 && (
           <Pressable
@@ -38,7 +51,7 @@ export const SearchBar: React.FC<SearchBarProps> = ({
             accessibilityRole="button"
             accessibilityLabel="Hapus kata kunci pencarian"
             style={styles.clearButton}>
-            <Feather name="x-circle" size={16} color={Colors.textMuted} />
+            <Feather name="x-circle" size={16} color={themeColors.textMuted} />
           </Pressable>
         )}
       </View>
@@ -52,16 +65,27 @@ export const SearchBar: React.FC<SearchBarProps> = ({
           }
           style={({ pressed }) => [
             styles.filterButton,
-            filterBadgeCount > 0 && styles.filterButtonActive,
+            {
+              backgroundColor:
+                filterBadgeCount > 0 ? themeColors.primary : themeColors.primaryLight,
+              borderColor: filterBadgeCount > 0 ? themeColors.primary : themeColors.border,
+            },
             pressed && styles.buttonPressed,
           ]}>
           <Feather
             name="sliders"
             size={18}
-            color={filterBadgeCount > 0 ? '#FFF' : Colors.primary}
+            color={filterBadgeCount > 0 ? '#FFF' : themeColors.primary}
           />
           {filterBadgeCount > 0 && (
-            <View style={styles.filterBadge}>
+            <View
+              style={[
+                styles.filterBadge,
+                {
+                  backgroundColor: themeColors.secondary,
+                  borderColor: themeColors.surface,
+                },
+              ]}>
               <Text style={styles.filterBadgeText}>{filterBadgeCount}</Text>
             </View>
           )}

@@ -1,8 +1,10 @@
 import React from 'react';
 import { View, Text, StyleSheet, Image, ScrollView } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { useColorScheme } from '@/components/useColorScheme';
+import { useApp } from '../../context/AppContext';
 import { ArtisanProduct } from '../../types';
-import { Colors } from '../../constants/Theme';
+import { Colors, getThemeColors } from '../../constants/Theme';
 
 interface ArtisanSpotlightProps {
   products: ArtisanProduct[];
@@ -10,6 +12,10 @@ interface ArtisanSpotlightProps {
 }
 
 export const ArtisanSpotlight = React.memo(function ArtisanSpotlight({ products }: ArtisanSpotlightProps) {
+  const systemScheme = useColorScheme();
+  const { userPreferences } = useApp();
+  const themeColors = getThemeColors(userPreferences.theme, systemScheme);
+
   // Extract distinct artisans safely (menghindari crash jika products kosong atau properti artisan null)
   const validProducts = (products || []).filter(
     (p) => Boolean(p && p.artisan && p.artisan.id)
@@ -26,8 +32,10 @@ export const ArtisanSpotlight = React.memo(function ArtisanSpotlight({ products 
     <View style={styles.container}>
       <View style={styles.sectionHeader}>
         <View>
-          <Text style={styles.sectionTitle}>Maestro Pengrajin Lokal</Text>
-          <Text style={styles.sectionSubtitle}>
+          <Text style={[styles.sectionTitle, { color: themeColors.text }]}>
+            Maestro Pengrajin Lokal
+          </Text>
+          <Text style={[styles.sectionSubtitle, { color: themeColors.textSecondary }]}>
             Kenali sosok di balik warisan budaya luhur nusantara
           </Text>
         </View>
@@ -38,34 +46,42 @@ export const ArtisanSpotlight = React.memo(function ArtisanSpotlight({ products 
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.scrollList}>
         {artisans.map((artisan) => (
-          <View key={artisan.id} style={styles.artisanCard}>
+          <View
+            key={artisan.id}
+            style={[
+              styles.artisanCard,
+              {
+                backgroundColor: themeColors.surface,
+                borderColor: themeColors.border,
+              },
+            ]}>
             <View style={styles.avatarWrapper}>
               <Image source={{ uri: artisan.avatar }} style={styles.avatar} />
               {artisan.verified && (
-                <View style={styles.verifiedIcon}>
-                  <MaterialCommunityIcons name="check-decagram" size={16} color={Colors.ocean} />
+                <View style={[styles.verifiedIcon, { backgroundColor: themeColors.surface }]}>
+                  <MaterialCommunityIcons name="check-decagram" size={16} color={themeColors.ocean} />
                 </View>
               )}
             </View>
 
-            <Text style={styles.artisanName}>{artisan.name}</Text>
-            <Text style={styles.artisanCraft} numberOfLines={1}>
+            <Text style={[styles.artisanName, { color: themeColors.text }]}>{artisan.name}</Text>
+            <Text style={[styles.artisanCraft, { color: themeColors.primary }]} numberOfLines={1}>
               {artisan.craft}
             </Text>
 
-            <View style={styles.locationPill}>
-              <Ionicons name="location-outline" size={11} color={Colors.primary} />
-              <Text style={styles.locationText} numberOfLines={1}>
+            <View style={[styles.locationPill, { backgroundColor: themeColors.surfaceSubtle }]}>
+              <Ionicons name="location-outline" size={11} color={themeColors.primary} />
+              <Text style={[styles.locationText, { color: themeColors.textSecondary }]} numberOfLines={1}>
                 {artisan.village}, {artisan.city}
               </Text>
             </View>
 
-            <Text style={styles.quoteText} numberOfLines={2}>
+            <Text style={[styles.quoteText, { color: themeColors.textSecondary }]} numberOfLines={2}>
               {artisan.quote}
             </Text>
 
-            <View style={styles.expBadge}>
-              <Text style={styles.expBadgeText}>
+            <View style={[styles.expBadge, { backgroundColor: themeColors.accentLight }]}>
+              <Text style={[styles.expBadgeText, { color: themeColors.accent }]}>
                 {artisan.yearsExperience} Tahun Berkarya
               </Text>
             </View>

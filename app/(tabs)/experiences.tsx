@@ -9,7 +9,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Feather, Ionicons } from '@expo/vector-icons';
-import { Colors } from '@/src/constants/Theme';
+import { useColorScheme } from '@/components/useColorScheme';
+import { Colors, getThemeColors } from '@/src/constants/Theme';
 import { useApp } from '@/src/context/AppContext';
 import { Header } from '@/src/components/common/Header';
 import { SearchBar } from '@/src/components/common/SearchBar';
@@ -93,12 +94,15 @@ function sortExperiences(items: Experience[], sortBy: ExperienceSortOption): Exp
 }
 
 export default function ExperiencesScreen() {
+  const systemScheme = useColorScheme();
   const {
     experiences,
     isLoading,
     apiError,
     refreshApiData,
+    userPreferences,
   } = useApp();
+  const themeColors = getThemeColors(userPreferences.theme, systemScheme);
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('Semua');
   const [priceRange, setPriceRange] = useState<ExperiencePriceRange>('all');
@@ -157,7 +161,7 @@ export default function ExperiencesScreen() {
   const activeSortLabel = SORT_OPTIONS.find((opt) => opt.value === sortBy)?.label;
 
   return (
-    <SafeAreaView edges={['top']} style={styles.safeArea}>
+    <SafeAreaView edges={['top']} style={[styles.safeArea, { backgroundColor: themeColors.background }]}>
       <Header />
 
       <ScrollView
@@ -166,8 +170,8 @@ export default function ExperiencesScreen() {
           <RefreshControl
             refreshing={isLoading}
             onRefresh={refreshApiData}
-            colors={[Colors.primary]}
-            tintColor={Colors.primary}
+            colors={[themeColors.primary]}
+            tintColor={themeColors.primary}
           />
         }
         contentContainerStyle={[
@@ -176,12 +180,16 @@ export default function ExperiencesScreen() {
         ]}>
         {/* Title Header */}
         <View style={styles.titleSection}>
-          <View style={styles.badge}>
-            <Ionicons name="sparkles" size={12} color={Colors.primary} />
-            <Text style={styles.badgeText}>Fitur 1: Pemandu Lokal Terverifikasi</Text>
+          <View style={[styles.badge, { backgroundColor: themeColors.primaryLight }]}>
+            <Ionicons name="sparkles" size={12} color={themeColors.primary} />
+            <Text style={[styles.badgeText, { color: themeColors.primary }]}>
+              Fitur 1: Pemandu Lokal Terverifikasi
+            </Text>
           </View>
-          <Text style={styles.pageTitle}>Booking Experience</Text>
-          <Text style={styles.pageSubtitle}>
+          <Text style={[styles.pageTitle, { color: themeColors.text }]}>
+            Booking Experience
+          </Text>
+          <Text style={[styles.pageSubtitle, { color: themeColors.textSecondary }]}>
             Ikuti lokakarya seni adiluhung dan tur tradisi langsung bersama pemandu
             lokal berlisensi.
           </Text>

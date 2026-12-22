@@ -26,6 +26,13 @@ import {
 import { fetchAllAppDataApi } from '../services/apiService';
 import * as Network from 'expo-network';
 import { networkService } from '../services/networkService';
+import {
+  fetchBookingsFromSupabase,
+  insertBookingToSupabase,
+  insertOrderToSupabase,
+  fetchSavedGemsFromSupabase,
+  syncSavedGemToSupabase,
+} from '../services/supabaseDataService';
 
 export interface LifecycleLogEntry {
   state: AppStateStatus;
@@ -74,13 +81,18 @@ interface AppContextType {
   cartCount: number;
   cartSubtotal: number;
 
-  // Booking operations
+  // Booking & Order operations
   createBooking: (
     experience: Experience,
     date: string,
     timeSlot: string,
     guestsCount: number
   ) => Promise<Booking>;
+  createOrder: (
+    courier: string,
+    shippingFee: number,
+    discount: number
+  ) => Promise<{ orderId: string; syncedToCloud: boolean }>;
 
   // Dynamic REST API Data & Status (Task 02)
   isLoading: boolean;
@@ -198,16 +210,34 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           ...(storedPrefs || {}),
         };
 
-        setCart(storedCart);
-        bookingsRef.current = storedBookings;
-        setBookings(storedBookings);
-        setSavedGemIds(storedSavedGems);
-        setFavoriteProductIds(storedFavorites);
-        setUserPreferences(hydratedPrefs);
-
-        // Secure Storage Loads
+        // Secure Storage Loads (lebih dulu agar userId tersedia untuk sinkronisasi Supabase)
         const session = await SecureStorage.getUserSession();
         const pin = await SecureStorage.getItem(SECURE_STORAGE_KEYS.SECURITY_PIN);
+
+        // Hydrate bookings & saved_gems dari Supabase (fallback aman ke AsyncStorage jika offline/kosong)
+        const [cloudBookings, cloudSavedGems] = await Promise.all([
+          fetchBookingsFromSupabase(session?.userId ?? null),
+          fetchSavedGemsFromSupabase(session?.userId ?? null),
+        ]);
+
+        const finalBookings =
+          cloudBookings && cloudBookings.length > 0 ? cloudBookings : storedBookings;
+        const finalSavedGems =
+          cloudSavedGems && cloudSavedGems.length > 0 ? cloudSavedGems : storedSavedGems;
+
+        if (cloudBookings && cloudBookings.length > 0) {
+          await LocalStorage.setItem(LOCAL_STORAGE_KEYS.BOOKINGS, finalBookings);
+        }
+        if (cloudSavedGems && cloudSavedGems.length > 0) {
+          await LocalStorage.setItem(LOCAL_STORAGE_KEYS.SAVED_GEMS, finalSavedGems);
+        }
+
+        setCart(storedCart);
+        bookingsRef.current = finalBookings;
+        setBookings(finalBookings);
+        setSavedGemIds(finalSavedGems);
+        setFavoriteProductIds(storedFavorites);
+        setUserPreferences(hydratedPrefs);
 
         // Demo default secure session if none exists yet
         if (!session) {
@@ -494,29 +524,94 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
         bookingsRef.current = updated;
         setBookings(updated);
+        // Sinkronkan insert booking ke tabel Supabase `bookings` (jika online)
+        if (isOnline) {
+          void insertBookingToSupabase(newBooking, userSession?.userId ?? null);
+        }
         void refreshStorageSnapshot().catch(console.warn);
         return newBooking;
       } finally {
         bookingWritePending.current = false;
       }
     },
-    [isStorageLoaded, refreshStorageSnapshot]
+    [isStorageLoaded, isOnline, userSession?.userId, refreshStorageSnapshot]
   );
 
-  // 4. Persist Bookmark Gems on change
+  // 3b. Persist Checkout Order ke Supabase `orders` (dengan fallback AsyncStorage)
+  const createOrder = useCallback(
+    async (
+      courier: string,
+      shippingFee: number,
+      discount: number
+    ): Promise<{ orderId: string; syncedToCloud: boolean }> => {
+      const orderId = `ORD-${Date.now()}`;
+      const currentItems = cartRef.current;
+      const subtotal = currentItems.reduce(
+        (sum, item) => sum + item.product.price * item.quantity,
+        0
+      );
+      const totalAmount = Math.max(0, subtotal + shippingFee - discount);
+
+      let syncedToCloud = false;
+      if (isOnline) {
+        syncedToCloud = await insertOrderToSupabase(
+          {
+            orderId,
+            courier,
+            cartItems: currentItems,
+            subtotal,
+            shippingFee,
+            discount,
+            totalAmount,
+          },
+          userSession?.userId ?? null
+        );
+      }
+
+      // Simpan cadangan riwayat order ke AsyncStorage agar tetap aman saat offline
+      try {
+        const existingOrders = await LocalStorage.getItem<any[]>('@lokaltrip_orders', []);
+        const newLocalOrder = {
+          id: orderId,
+          courier,
+          itemsCount: currentItems.reduce((sum, i) => sum + i.quantity, 0),
+          subtotal,
+          shippingFee,
+          discount,
+          totalAmount,
+          status: 'Dikonfirmasi',
+          syncedToCloud,
+          createdAt: new Date().toISOString(),
+        };
+        await LocalStorage.setItem('@lokaltrip_orders', [newLocalOrder, ...existingOrders]);
+      } catch (err) {
+        console.warn('[AppContext] Gagal menyimpan backup order lokal:', err);
+      }
+
+      return { orderId, syncedToCloud };
+    },
+    [isOnline, userSession?.userId]
+  );
+
+  // 4. Persist Bookmark Gems on change (AsyncStorage + Supabase `saved_gems`)
   const toggleBookmarkGem = useCallback(
     (gemId: string) => {
       setSavedGemIds((prevIds) => {
-        const updated = prevIds.includes(gemId)
+        const alreadySaved = prevIds.includes(gemId);
+        const shouldSave = !alreadySaved;
+        const updated = alreadySaved
           ? prevIds.filter((id) => id !== gemId)
           : [...prevIds, gemId];
         void LocalStorage.setItem(LOCAL_STORAGE_KEYS.SAVED_GEMS, updated)
           .then(refreshStorageSnapshot)
           .catch((err) => console.error('Error saving saved gems to storage:', err));
+        if (isOnline) {
+          void syncSavedGemToSupabase(gemId, shouldSave, userSession?.userId ?? null);
+        }
         return updated;
       });
     },
-    [refreshStorageSnapshot]
+    [isOnline, userSession?.userId, refreshStorageSnapshot]
   );
 
   // 5. Persist Favorite Products on change
@@ -751,6 +846,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       cartCount,
       cartSubtotal,
       createBooking,
+      createOrder,
       toggleBookmarkGem,
       toggleFavoriteProduct,
       addGemReview,
@@ -794,6 +890,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       cartCount,
       cartSubtotal,
       createBooking,
+      createOrder,
       toggleBookmarkGem,
       toggleFavoriteProduct,
       addGemReview,

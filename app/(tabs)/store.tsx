@@ -10,7 +10,8 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons, Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { Colors } from '@/src/constants/Theme';
+import { useColorScheme } from '@/components/useColorScheme';
+import { Colors, getThemeColors } from '@/src/constants/Theme';
 import { useApp } from '@/src/context/AppContext';
 import { useTabBarBottomOffset } from '@/src/components/navigation/CustomTabBar';
 import { Header } from '@/src/components/common/Header';
@@ -94,6 +95,7 @@ function sortProducts(items: ArtisanProduct[], sortBy: ProductSortOption): Artis
 }
 
 export default function StoreScreen() {
+  const systemScheme = useColorScheme();
   const {
     products,
     cartCount,
@@ -101,7 +103,9 @@ export default function StoreScreen() {
     isLoading,
     apiError,
     refreshApiData,
+    userPreferences,
   } = useApp();
+  const themeColors = getThemeColors(userPreferences.theme, systemScheme);
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('Semua');
   const [priceRange, setPriceRange] = useState<ProductPriceRange>('all');
@@ -173,7 +177,7 @@ export default function StoreScreen() {
   };
 
   return (
-    <SafeAreaView edges={['top']} style={styles.safeArea}>
+    <SafeAreaView edges={['top']} style={[styles.safeArea, { backgroundColor: themeColors.background }]}>
       <Header />
 
       <ScrollView
@@ -182,8 +186,8 @@ export default function StoreScreen() {
           <RefreshControl
             refreshing={isLoading}
             onRefresh={refreshApiData}
-            colors={[Colors.primary]}
-            tintColor={Colors.primary}
+            colors={[themeColors.primary]}
+            tintColor={themeColors.primary}
           />
         }
         contentContainerStyle={[
@@ -192,12 +196,14 @@ export default function StoreScreen() {
         ]}>
         {/* Title Header */}
         <View style={styles.titleSection}>
-          <View style={styles.badge}>
-            <Ionicons name="sparkles" size={12} color={Colors.accent} />
-            <Text style={styles.badgeText}>Fitur 3: Kerajinan Autentik 100% Asli</Text>
+          <View style={[styles.badge, { backgroundColor: themeColors.accentLight }]}>
+            <Ionicons name="sparkles" size={12} color={themeColors.accent} />
+            <Text style={[styles.badgeText, { color: themeColors.accent }]}>
+              Fitur 3: Kerajinan Autentik 100% Asli
+            </Text>
           </View>
-          <Text style={styles.pageTitle}>Artisan Store</Text>
-          <Text style={styles.pageSubtitle}>
+          <Text style={[styles.pageTitle, { color: themeColors.text }]}>Artisan Store</Text>
+          <Text style={[styles.pageSubtitle, { color: themeColors.textSecondary }]}>
             Marketplace kerajinan tangan lokal. Beli karya langsung dari tangan
             pengrajin nusantara tanpa perantara.
           </Text>
@@ -266,8 +272,10 @@ export default function StoreScreen() {
         {/* Product Catalog Section */}
         <View style={styles.catalogSection}>
           <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Etalase Kerajinan Pilihan</Text>
-            <Text style={styles.sectionCount}>
+            <Text style={[styles.sectionTitle, { color: themeColors.text }]}>
+              Etalase Kerajinan Pilihan
+            </Text>
+            <Text style={[styles.sectionCount, { color: themeColors.textSecondary }]}>
               {filteredProducts.length} Produk Tersedia
             </Text>
           </View>

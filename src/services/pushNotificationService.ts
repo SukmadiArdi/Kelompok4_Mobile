@@ -10,15 +10,49 @@ import {
 const EXPO_PUSH_API_URL = 'https://exp.host/--/api/v2/push/send';
 const STORAGE_KEY_TOKEN = '@lokaltrip_push_token';
 const STORAGE_KEY_HISTORY = '@lokaltrip_notification_history';
+export const TRANSACTION_CHANNEL_ID = 'lokaltrip-transactions';
 export const DEFAULT_DEMO_PUSH_TOKEN = 'ExponentPushToken[LokalTripDemo_Takdir091]';
+
+async function ensureTransactionChannel(Notifications: any): Promise<void> {
+  if (Platform.OS !== 'android') return;
+  try {
+    await Notifications.setNotificationChannelAsync(TRANSACTION_CHANNEL_ID, {
+      name: 'Transaksi & Booking LokalTrip',
+      description: 'Notifikasi heads-up dengan suara untuk konfirmasi checkout dan booking',
+      importance: Notifications.AndroidImportance?.MAX ?? 5,
+      sound: 'default',
+      vibrationPattern: [0, 250, 250, 250],
+      lightColor: '#D95338',
+      enableLights: true,
+      enableVibrate: true,
+      showBadge: true,
+    });
+  } catch (chErr) {
+    console.warn('[NotificationService] Gagal membuat channel transaksi:', chErr);
+  }
+}
+
+async function ensureNotificationPermission(Notifications: any): Promise<boolean> {
+  if (Platform.OS === 'web') return false;
+  try {
+    const existing = await Notifications.getPermissionsAsync();
+    if (existing?.status === 'granted') return true;
+    const requested = await Notifications.requestPermissionsAsync();
+    return requested?.status === 'granted';
+  } catch (err) {
+    console.warn('[NotificationService] Gagal meminta izin notifikasi:', err);
+    return false;
+  }
+}
 
 /**
  * Konfigurasi penanganan notifikasi saat aplikasi berada di latar depan (Foreground).
- * Memastikan alert banner, suara, dan badge tetap aktif ditampilkan di layar.
+ * Memastikan alert banner heads-up, suara, dan badge tetap aktif ditampilkan di layar,
+ * sekaligus mendaftarkan channel transaksi Android dan meminta izin notifikasi (Android 13+).
  */
 export function configureForegroundNotificationHandler(): void {
   void getNotificationsModule()
-    .then((Notifications) => {
+    .then(async (Notifications) => {
       if (!Notifications) return;
       try {
         Notifications.setNotificationHandler({
@@ -30,6 +64,8 @@ export function configureForegroundNotificationHandler(): void {
             shouldShowList: true,
           }),
         });
+        await ensureTransactionChannel(Notifications);
+        await ensureNotificationPermission(Notifications);
       } catch (error) {
         console.warn('[NotificationService] Gagal mengatur notification handler:', error);
       }
@@ -141,33 +177,19 @@ export async function triggerLocalNotification(
   }
 
   try {
-    // Pastikan channel notifikasi Android terdaftar dengan tingkat kepentingan MAX (suara aktif default)
-    if (Platform.OS === 'android') {
-      try {
-        await Notifications.setNotificationChannelAsync('default', {
-          name: 'PresidentKu & LokalTrip Notifications',
-          description: 'Saluran notifikasi pengumuman, booking, dan rekomendasi budaya',
-          importance: 7, // AndroidImportance.MAX
-          vibrationPattern: [0, 250, 250, 250],
-          lightColor: '#FF6B00',
-          enableLights: true,
-          enableVibrate: true,
-          showBadge: true,
-        });
-      } catch (chErr) {
-        console.warn('[NotificationService] setNotificationChannelAsync warning:', chErr);
-      }
-    }
+    await ensureNotificationPermission(Notifications);
+    await ensureTransactionChannel(Notifications);
 
     const notificationId = await Notifications.scheduleNotificationAsync({
       content: {
         title,
         body,
         data: data || { triggeredLocally: true, timestamp: Date.now() },
-        sound: true,
-        priority: 'max', // AndroidNotificationPriority.MAX
+        sound: 'default',
+        priority: Notifications.AndroidNotificationPriority?.MAX ?? 'max',
+        ...(Platform.OS === 'android' ? { channelId: TRANSACTION_CHANNEL_ID } : {}),
       },
-      trigger: null, // null = tampilkan detik ini juga (instan)
+      trigger: null,
     });
     return notificationId;
   } catch (error: any) {

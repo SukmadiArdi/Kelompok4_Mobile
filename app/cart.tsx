@@ -13,21 +13,26 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { Ionicons, Feather, MaterialCommunityIcons } from '@expo/vector-icons';
-import { Colors } from '@/src/constants/Theme';
+import { useColorScheme } from '@/components/useColorScheme';
+import { Colors, getThemeColors } from '@/src/constants/Theme';
 import { useApp } from '@/src/context/AppContext';
 import { Header } from '@/src/components/common/Header';
 import { triggerLocalNotification } from '@/src/services/pushNotificationService';
 
 export default function CartScreen() {
+  const systemScheme = useColorScheme();
   const {
     cart,
     updateCartQuantity,
     removeFromCart,
     clearCart,
+    createOrder,
     cartSubtotal,
     cartCount,
     isOnline,
+    userPreferences,
   } = useApp();
+  const themeColors = getThemeColors(userPreferences.theme, systemScheme);
 
   const [appliedPromo] = useState(true);
   const [selectedCourier, setSelectedCourier] = useState('Kurir Desa Pengrajin');
@@ -45,7 +50,7 @@ export default function CartScreen() {
     }).format(price);
   };
 
-  const handleCheckout = () => {
+  const handleCheckout = async () => {
     if (!isOnline) {
       Alert.alert(
         'Perangkat Offline',
@@ -53,15 +58,18 @@ export default function CartScreen() {
       );
       return;
     }
+
+    const { orderId } = await createOrder(selectedCourier, shippingFee, promoDiscount);
     setShowSuccessModal(true);
-    // Kirim notifikasi nyata ke layar perangkat saat transaksi checkout berhasil
-    triggerLocalNotification(
-      'Pesanan Budaya Dikonfirmasi! 🛍️',
-      `Pesanan ${cart.length} produk senilai ${formatPrice(grandTotal)} sedang diproses oleh pengrajin lokal.`,
+
+    // Kirim notifikasi sistem heads-up + suara saat checkout berhasil
+    void triggerLocalNotification(
+      'Pesanan Berhasil Dibuat! 🛍️',
+      `Total ${formatPrice(grandTotal)} (${cartCount} produk) via ${selectedCourier}. Kode: ${orderId}.`,
       {
         screen: '/(tabs)/store',
         type: 'order',
-        orderId: `ORD-${Date.now()}`,
+        orderId,
       }
     ).catch((err) => console.warn('[CartScreen] Gagal memicu notifikasi:', err));
   };
@@ -73,7 +81,7 @@ export default function CartScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
+    <SafeAreaView style={[styles.safeArea, { backgroundColor: themeColors.background }]}>
       <Header title="Keranjang Belanja" showBack={true} showCart={false} />
 
       {cart.length > 0 ? (
@@ -81,9 +89,16 @@ export default function CartScreen() {
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.scrollContent}>
           {/* Free Shipping / Direct Support Alert */}
-          <View style={styles.supportBanner}>
-            <MaterialCommunityIcons name="hand-heart" size={20} color={Colors.primary} />
-            <Text style={styles.supportBannerText}>
+          <View
+            style={[
+              styles.supportBanner,
+              {
+                backgroundColor: themeColors.primaryLight,
+                borderColor: themeColors.border,
+              },
+            ]}>
+            <MaterialCommunityIcons name="hand-heart" size={20} color={themeColors.primary} />
+            <Text style={[styles.supportBannerText, { color: themeColors.text }]}>
               Pembelian Anda 100% mendukung keberlangsungan hidup pengrajin lokal nusantara.
             </Text>
           </View>
@@ -91,53 +106,74 @@ export default function CartScreen() {
           {/* Cart Items List */}
           <View style={styles.itemsSection}>
             <View style={styles.sectionHeaderRow}>
-              <Text style={styles.sectionTitle}>Produk ({cartCount})</Text>
+              <Text style={[styles.sectionTitle, { color: themeColors.text }]}>
+                Produk ({cartCount})
+              </Text>
               <Pressable onPress={clearCart} hitSlop={8}>
-                <Text style={styles.clearAllText}>Hapus Semua</Text>
+                <Text style={[styles.clearAllText, { color: themeColors.danger }]}>
+                  Hapus Semua
+                </Text>
               </Pressable>
             </View>
 
             {cart.map((item) => (
-              <View key={item.product.id} style={styles.cartCard}>
+              <View
+                key={item.product.id}
+                style={[
+                  styles.cartCard,
+                  {
+                    backgroundColor: themeColors.surface,
+                    borderColor: themeColors.border,
+                  },
+                ]}>
                 <Image source={{ uri: item.product.image }} style={styles.productImage} />
                 
                 <View style={styles.cardInfo}>
                   <View style={styles.titleRow}>
-                    <Text style={styles.productName} numberOfLines={2}>
+                    <Text style={[styles.productName, { color: themeColors.text }]} numberOfLines={2}>
                       {item.product.name}
                     </Text>
                     <Pressable
                       onPress={() => removeFromCart(item.product.id)}
                       hitSlop={8}
                       style={styles.trashBtn}>
-                      <Feather name="trash-2" size={16} color={Colors.textMuted} />
+                      <Feather name="trash-2" size={16} color={themeColors.textMuted} />
                     </Pressable>
                   </View>
 
-                  <Text style={styles.artisanName}>
+                  <Text style={[styles.artisanName, { color: themeColors.textSecondary }]}>
                     oleh {item.product.artisan.name} ({item.product.artisan.village})
                   </Text>
 
                   <View style={styles.priceAndStepper}>
-                    <Text style={styles.unitPrice}>
+                    <Text style={[styles.unitPrice, { color: themeColors.primary }]}>
                       {formatPrice(item.product.price)}
                     </Text>
 
-                    <View style={styles.stepper}>
+                    <View
+                      style={[
+                        styles.stepper,
+                        {
+                          backgroundColor: themeColors.surfaceSubtle,
+                          borderColor: themeColors.border,
+                        },
+                      ]}>
                       <Pressable
                         onPress={() =>
                           updateCartQuantity(item.product.id, item.quantity - 1)
                         }
                         style={styles.stepBtn}>
-                        <Feather name="minus" size={14} color={Colors.text} />
+                        <Feather name="minus" size={14} color={themeColors.text} />
                       </Pressable>
-                      <Text style={styles.stepCount}>{item.quantity}</Text>
+                      <Text style={[styles.stepCount, { color: themeColors.text }]}>
+                        {item.quantity}
+                      </Text>
                       <Pressable
                         onPress={() =>
                           updateCartQuantity(item.product.id, item.quantity + 1)
                         }
                         style={styles.stepBtn}>
-                        <Feather name="plus" size={14} color={Colors.text} />
+                        <Feather name="plus" size={14} color={themeColors.text} />
                       </Pressable>
                     </View>
                   </View>
@@ -246,14 +282,25 @@ export default function CartScreen() {
 
       {/* Sticky Bottom Checkout Bar */}
       {cart.length > 0 && (
-        <View style={styles.bottomBar}>
+        <View
+          style={[
+            styles.bottomBar,
+            {
+              backgroundColor: themeColors.surface,
+              borderTopColor: themeColors.border,
+            },
+          ]}>
           <View>
-            <Text style={styles.bottomTotalLabel}>Total Bayar</Text>
-            <Text style={styles.bottomTotalVal}>{formatPrice(grandTotal)}</Text>
+            <Text style={[styles.bottomTotalLabel, { color: themeColors.textSecondary }]}>
+              Total Bayar
+            </Text>
+            <Text style={[styles.bottomTotalVal, { color: themeColors.primary }]}>
+              {formatPrice(grandTotal)}
+            </Text>
           </View>
 
           <Pressable
-            onPress={handleCheckout}
+            onPress={() => void handleCheckout()}
             style={({ pressed }) => [
               styles.checkoutBtn,
               !isOnline && styles.checkoutBtnDisabled,
@@ -279,28 +326,62 @@ export default function CartScreen() {
         visible={showSuccessModal}
         onRequestClose={() => setShowSuccessModal(false)}>
         <View style={styles.modalBackdrop}>
-          <View style={styles.modalCard}>
-            <View style={styles.successIconCircle}>
-              <Ionicons name="checkmark-circle" size={56} color={Colors.success} />
+          <View
+            style={[
+              styles.modalCard,
+              {
+                backgroundColor: themeColors.surface,
+                borderColor: themeColors.border,
+                borderWidth: 1,
+              },
+            ]}>
+            <View style={[styles.successIconCircle, { backgroundColor: themeColors.successLight }]}>
+              <Ionicons name="checkmark-circle" size={56} color={themeColors.success} />
             </View>
-            <Text style={styles.successModalTitle}>Pesanan Berhasil Dibuat!</Text>
-            <Text style={styles.successModalDesc}>
+            <Text style={[styles.successModalTitle, { color: themeColors.text }]}>
+              Pesanan Berhasil Dibuat!
+            </Text>
+            <Text style={[styles.successModalDesc, { color: themeColors.textSecondary }]}>
               Karya seni Anda sedang dikemas dengan penuh kehati-hatian oleh para
               pengrajin lokal. Resi pengiriman akan dikirim via notifikasi.
             </Text>
 
-            <View style={styles.receiptBox}>
+            <View
+              style={[
+                styles.receiptBox,
+                {
+                  backgroundColor: themeColors.surfaceSubtle,
+                  borderColor: themeColors.border,
+                },
+              ]}>
               <View style={styles.receiptRow}>
-                <Text style={styles.receiptLbl}>Kurir Pengiriman</Text>
-                <Text style={styles.receiptVal}>{selectedCourier}</Text>
+                <Text style={[styles.receiptLbl, { color: themeColors.textSecondary }]}>
+                  Kurir Pengiriman
+                </Text>
+                <Text style={[styles.receiptVal, { color: themeColors.text }]}>
+                  {selectedCourier}
+                </Text>
               </View>
               <View style={styles.receiptRow}>
-                <Text style={styles.receiptLbl}>Metode Pembayaran</Text>
-                <Text style={styles.receiptVal}>QRIS / Transfer Bank</Text>
+                <Text style={[styles.receiptLbl, { color: themeColors.textSecondary }]}>
+                  Metode Pembayaran
+                </Text>
+                <Text style={[styles.receiptVal, { color: themeColors.text }]}>
+                  QRIS / Transfer Bank
+                </Text>
               </View>
-              <View style={[styles.receiptRow, styles.receiptTotalRow]}>
-                <Text style={styles.receiptTotalLbl}>Total Dibayar</Text>
-                <Text style={styles.receiptTotalVal}>{formatPrice(grandTotal)}</Text>
+              <View
+                style={[
+                  styles.receiptRow,
+                  styles.receiptTotalRow,
+                  { borderTopColor: themeColors.border },
+                ]}>
+                <Text style={[styles.receiptTotalLbl, { color: themeColors.text }]}>
+                  Total Dibayar
+                </Text>
+                <Text style={[styles.receiptTotalVal, { color: themeColors.primary }]}>
+                  {formatPrice(grandTotal)}
+                </Text>
               </View>
             </View>
 

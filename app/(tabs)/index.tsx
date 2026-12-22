@@ -82,9 +82,9 @@ export default function HomeScreen() {
         style={[
           externalStyles.badge,
           {
-            backgroundColor: Colors.surface,
+            backgroundColor: themeColors.surface,
             borderWidth: 1,
-            borderColor: Colors.border,
+            borderColor: themeColors.border,
             paddingVertical: 6,
             paddingHorizontal: 12,
             marginRight: 8,
@@ -94,7 +94,7 @@ export default function HomeScreen() {
         <Text
           style={[
             externalStyles.badgeText, // External Style
-            { color: Colors.text, marginLeft: 6, fontSize: 12 }, // Inline Style
+            { color: themeColors.text, marginLeft: 6, fontSize: 12 }, // Inline Style
           ]}>
           {item.label}:{' '}
           <Text style={{ fontWeight: '700', color: item.color }}>{item.count}</Text>
@@ -277,7 +277,9 @@ export default function HomeScreen() {
 
         {/* 3 Main Features Access Hub */}
         <View style={styles.featuresHub}>
-          <Text style={styles.hubTitle}>3 Fitur Utama LokalTrip</Text>
+          <Text style={[styles.hubTitle, { color: themeColors.text }]}>
+            3 Fitur Utama LokalTrip
+          </Text>
 
           <View style={styles.featureCardsRow}>
             {/* Feature 1: Booking Experience */}
@@ -285,21 +287,26 @@ export default function HomeScreen() {
               onPress={() => router.push('/experiences')}
               style={({ pressed }) => [
                 styles.featureCard,
-                { backgroundColor: '#FFF5F2', borderColor: '#FCD8CF' },
+                {
+                  backgroundColor: darkMode ? '#2D1A17' : '#FFF5F2',
+                  borderColor: darkMode ? '#5A2C24' : '#FCD8CF',
+                },
                 pressed && styles.cardPressed,
               ]}>
-              <View style={[styles.featureIconBox, { backgroundColor: Colors.primary }]}>
+              <View style={[styles.featureIconBox, { backgroundColor: themeColors.primary }]}>
                 <Ionicons name="calendar" size={20} color="#FFF" />
               </View>
-              <Text style={styles.featureCardTitle}>Booking Experience</Text>
-              <Text style={styles.featureCardDesc}>
+              <Text style={[styles.featureCardTitle, { color: themeColors.text }]}>
+                Booking Experience
+              </Text>
+              <Text style={[styles.featureCardDesc, { color: themeColors.textSecondary }]}>
                 Wisata budaya & workshop dengan pemandu lokal
               </Text>
               <View style={styles.featureBadgeRow}>
-                <Text style={[styles.featureLink, { color: Colors.primary }]}>
+                <Text style={[styles.featureLink, { color: themeColors.primary }]}>
                   Pesan Tur
                 </Text>
-                <Feather name="arrow-right" size={12} color={Colors.primary} />
+                <Feather name="arrow-right" size={12} color={themeColors.primary} />
               </View>
             </Pressable>
 
@@ -308,21 +315,26 @@ export default function HomeScreen() {
               onPress={() => router.push('/map')}
               style={({ pressed }) => [
                 styles.featureCard,
-                { backgroundColor: '#F0F9F4', borderColor: '#CDEBD7' },
+                {
+                  backgroundColor: darkMode ? '#132A22' : '#F0F9F4',
+                  borderColor: darkMode ? '#1E4D3B' : '#CDEBD7',
+                },
                 pressed && styles.cardPressed,
               ]}>
-              <View style={[styles.featureIconBox, { backgroundColor: Colors.secondary }]}>
+              <View style={[styles.featureIconBox, { backgroundColor: themeColors.secondary }]}>
                 <Ionicons name="map" size={20} color="#FFF" />
               </View>
-              <Text style={styles.featureCardTitle}>Hidden Gems Map</Text>
-              <Text style={styles.featureCardDesc}>
+              <Text style={[styles.featureCardTitle, { color: themeColors.text }]}>
+                Hidden Gems Map
+              </Text>
+              <Text style={[styles.featureCardDesc, { color: themeColors.textSecondary }]}>
                 Peta lokasi rahasia, tips, dan foto penjelajah
               </Text>
               <View style={styles.featureBadgeRow}>
-                <Text style={[styles.featureLink, { color: Colors.secondary }]}>
+                <Text style={[styles.featureLink, { color: themeColors.secondary }]}>
                   Buka Peta
                 </Text>
-                <Feather name="arrow-right" size={12} color={Colors.secondary} />
+                <Feather name="arrow-right" size={12} color={themeColors.secondary} />
               </View>
             </Pressable>
 
@@ -331,21 +343,26 @@ export default function HomeScreen() {
               onPress={() => router.push('/store')}
               style={({ pressed }) => [
                 styles.featureCard,
-                { backgroundColor: '#FEF9EE', borderColor: '#FCE7BD' },
+                {
+                  backgroundColor: darkMode ? '#2B2313' : '#FEF9EE',
+                  borderColor: darkMode ? '#52401C' : '#FCE7BD',
+                },
                 pressed && styles.cardPressed,
               ]}>
-              <View style={[styles.featureIconBox, { backgroundColor: Colors.accent }]}>
+              <View style={[styles.featureIconBox, { backgroundColor: themeColors.accent }]}>
                 <Feather name="shopping-bag" size={20} color="#FFF" />
               </View>
-              <Text style={styles.featureCardTitle}>Artisan Store</Text>
-              <Text style={styles.featureCardDesc}>
+              <Text style={[styles.featureCardTitle, { color: themeColors.text }]}>
+                Artisan Store
+              </Text>
+              <Text style={[styles.featureCardDesc, { color: themeColors.textSecondary }]}>
                 Marketplace kerajinan & cerita maestro pengrajin
               </Text>
               <View style={styles.featureBadgeRow}>
-                <Text style={[styles.featureLink, { color: '#B45309' }]}>
+                <Text style={[styles.featureLink, { color: darkMode ? '#FBBF24' : '#B45309' }]}>
                   Belanja Karya
                 </Text>
-                <Feather name="arrow-right" size={12} color="#B45309" />
+                <Feather name="arrow-right" size={12} color={darkMode ? '#FBBF24' : '#B45309'} />
               </View>
             </Pressable>
           </View>
@@ -358,8 +375,10 @@ export default function HomeScreen() {
         <View style={styles.sectionContainer}>
           <View style={styles.sectionHeader}>
             <View>
-              <Text style={styles.sectionTitle}>Wisata Budaya & Workshop</Text>
-              <Text style={styles.sectionSubtitle}>
+              <Text style={[styles.sectionTitle, { color: themeColors.text }]}>
+                Wisata Budaya & Workshop
+              </Text>
+              <Text style={[styles.sectionSubtitle, { color: themeColors.textSecondary }]}>
                 Pengalaman otentik didampingi pemandu berlisensi
               </Text>
             </View>
@@ -406,8 +425,10 @@ export default function HomeScreen() {
         <View style={styles.sectionContainer}>
           <View style={styles.sectionHeader}>
             <View>
-              <Text style={styles.sectionTitle}>Permata Tersembunyi</Text>
-              <Text style={styles.sectionSubtitle}>
+              <Text style={[styles.sectionTitle, { color: themeColors.text }]}>
+                Permata Tersembunyi
+              </Text>
+              <Text style={[styles.sectionSubtitle, { color: themeColors.textSecondary }]}>
                 Spot magis nusantara dengan review komunitas
               </Text>
             </View>

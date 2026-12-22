@@ -11,8 +11,9 @@ import {
   Alert,
 } from 'react-native';
 import { Feather, Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { useColorScheme } from '@/components/useColorScheme';
 import { Experience } from '../../types';
-import { Colors } from '../../constants/Theme';
+import { Colors, getThemeColors } from '../../constants/Theme';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
 import { triggerLocalNotification } from '../../services/pushNotificationService';
@@ -28,8 +29,10 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   experience,
   onClose,
 }) => {
-  const { createBooking, isOnline, isStorageLoaded } = useApp();
+  const systemScheme = useColorScheme();
+  const { createBooking, isOnline, isStorageLoaded, userPreferences } = useApp();
   const { user, isAuthenticated } = useAuth();
+  const themeColors = getThemeColors(userPreferences.theme, systemScheme);
 
   const [selectedDate, setSelectedDate] = useState<string>('Besok, 24 Okt');
   const [selectedSlot, setSelectedSlot] = useState<string>('');
@@ -82,10 +85,10 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       setConfirmedBookingId(booking.id);
       setIsSuccess(true);
 
-      // Kirim notifikasi nyata ke layar perangkat saat transaksi booking berhasil
-      triggerLocalNotification(
-        'E-Tiket Booking Diterbitkan! 🎟️',
-        `Jadwal ${experience.title} (${selectedDate} • ${currentSlot}) berhasil dikonfirmasi. Pemandu: ${experience.guide.name}.`,
+      // Kirim notifikasi sistem heads-up + suara saat booking berhasil dikonfirmasi
+      void triggerLocalNotification(
+        'Booking Berhasil Dikonfirmasi! 🎟️',
+        `${experience.title} • Kode: ${booking.id} • Jadwal: ${selectedDate} (${currentSlot}).`,
         {
           screen: `/(tabs)/profile?ticketId=${booking.id}`,
           type: 'experience',
@@ -119,45 +122,71 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       visible={visible}
       onRequestClose={handleClose}>
       <View style={styles.backdrop}>
-        <View style={styles.sheetContainer}>
-          <View style={styles.dragIndicator} />
+        <View style={[styles.sheetContainer, { backgroundColor: themeColors.surface }]}>
+          <View style={[styles.dragIndicator, { backgroundColor: themeColors.border }]} />
 
           {/* Header */}
           <View style={styles.headerRow}>
             <View style={styles.headerTextCol}>
-              <Text style={styles.sheetTitle}>Booking Pengalaman</Text>
-              <Text style={styles.sheetSubtitle} numberOfLines={1}>
+              <Text style={[styles.sheetTitle, { color: themeColors.text }]}>
+                Booking Pengalaman
+              </Text>
+              <Text style={[styles.sheetSubtitle, { color: themeColors.textSecondary }]} numberOfLines={1}>
                 {experience.title}
               </Text>
             </View>
-            <Pressable onPress={handleClose} style={styles.closeBtn} hitSlop={8}>
-              <Feather name="x" size={20} color={Colors.textSecondary} />
+            <Pressable
+              onPress={handleClose}
+              style={[styles.closeBtn, { backgroundColor: themeColors.surfaceSubtle }]}
+              hitSlop={8}>
+              <Feather name="x" size={20} color={themeColors.textSecondary} />
             </Pressable>
           </View>
 
           {isSuccess ? (
             /* Success State */
             <View style={styles.successContainer}>
-              <View style={styles.successIconCircle}>
-                <Ionicons name="checkmark-circle" size={56} color={Colors.success} />
+              <View style={[styles.successIconCircle, { backgroundColor: themeColors.successLight }]}>
+                <Ionicons name="checkmark-circle" size={56} color={themeColors.success} />
               </View>
-              <Text style={styles.successTitle}>Booking Berhasil Dikonfirmasi!</Text>
-              <Text style={styles.successDesc}>
-                E-tiket tersimpan di perangkat ini dan bisa dibuka kembali melalui Profil.
+              <Text style={[styles.successTitle, { color: themeColors.text }]}>
+                Booking Berhasil Dikonfirmasi!
+              </Text>
+              <Text style={[styles.successDesc, { color: themeColors.textSecondary }]}>
+                E-tiket tersimpan di perangkat & Supabase, dan bisa dibuka kembali melalui Profil.
               </Text>
 
-              <View style={styles.receiptCard}>
+              <View
+                style={[
+                  styles.receiptCard,
+                  {
+                    backgroundColor: themeColors.surfaceSubtle,
+                    borderColor: themeColors.border,
+                  },
+                ]}>
                 <View style={styles.receiptRow}>
-                  <Text style={styles.receiptLabel}>Kode Booking</Text>
-                  <Text style={styles.receiptVal}>{confirmedBookingId}</Text>
+                  <Text style={[styles.receiptLabel, { color: themeColors.textSecondary }]}>
+                    Kode Booking
+                  </Text>
+                  <Text style={[styles.receiptVal, { color: themeColors.text }]}>
+                    {confirmedBookingId}
+                  </Text>
                 </View>
                 <View style={styles.receiptRow}>
-                  <Text style={styles.receiptLabel}>Jadwal</Text>
-                  <Text style={styles.receiptVal}>{selectedDate} • {currentSlot}</Text>
+                  <Text style={[styles.receiptLabel, { color: themeColors.textSecondary }]}>
+                    Jadwal
+                  </Text>
+                  <Text style={[styles.receiptVal, { color: themeColors.text }]}>
+                    {selectedDate} • {currentSlot}
+                  </Text>
                 </View>
                 <View style={styles.receiptRow}>
-                  <Text style={styles.receiptLabel}>Peserta</Text>
-                  <Text style={styles.receiptVal}>{guestsCount} Orang</Text>
+                  <Text style={[styles.receiptLabel, { color: themeColors.textSecondary }]}>
+                    Peserta
+                  </Text>
+                  <Text style={[styles.receiptVal, { color: themeColors.text }]}>
+                    {guestsCount} Orang
+                  </Text>
                 </View>
                 <View style={[styles.receiptRow, styles.receiptRowTotal]}>
                   <Text style={styles.receiptTotalLabel}>Total Bayar</Text>

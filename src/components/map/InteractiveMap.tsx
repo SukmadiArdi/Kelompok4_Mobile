@@ -9,8 +9,10 @@ import {
 } from 'react-native';
 import { Ionicons, Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
+import { useColorScheme } from '@/components/useColorScheme';
+import { useApp } from '../../context/AppContext';
 import { HiddenGem } from '../../types';
-import { Colors } from '../../constants/Theme';
+import { Colors, getThemeColors } from '../../constants/Theme';
 import { MapLeaflet, MapLeafletHandle } from './MapLeaflet';
 import type { LeafletUserLocation } from './leafletHtml';
 import { openDirections, formatCoordinatesDMS } from '../../utils/mapUtils';
@@ -40,6 +42,9 @@ export const InteractiveMap: React.FC<InteractiveMapProps> = ({
   onTouchStart,
   onTouchEnd,
 }) => {
+  const systemScheme = useColorScheme();
+  const { userPreferences } = useApp();
+  const themeColors = getThemeColors(userPreferences.theme, systemScheme);
   const mapLeafletRef = useRef<MapLeafletHandle | null>(null);
 
   const [tileLayer, setTileLayer] = useState<'streets' | 'satellite'>('streets');
@@ -207,7 +212,14 @@ export const InteractiveMap: React.FC<InteractiveMapProps> = ({
 
       {/* Selected Gem Floating Preview Card with Directions Button */}
       {selectedGem && (
-        <View style={styles.previewCard}>
+        <View
+          style={[
+            styles.previewCard,
+            {
+              backgroundColor: themeColors.surface,
+              borderColor: themeColors.border,
+            },
+          ]}>
           <Pressable
             onPress={() => router.push(`/gem/${selectedGem.id}`)}
             style={styles.previewImageContainer}>
@@ -246,15 +258,15 @@ export const InteractiveMap: React.FC<InteractiveMapProps> = ({
             </View>
 
             <Text
-              style={styles.previewTitle}
+              style={[styles.previewTitle, { color: themeColors.text }]}
               numberOfLines={1}
               onPress={() => router.push(`/gem/${selectedGem.id}`)}>
               {selectedGem.name}
             </Text>
 
             <View style={styles.previewLocationRow}>
-              <Ionicons name="location-sharp" size={12} color={Colors.primary} />
-              <Text style={styles.previewLocationText} numberOfLines={1}>
+              <Ionicons name="location-sharp" size={12} color={themeColors.primary} />
+              <Text style={[styles.previewLocationText, { color: themeColors.textSecondary }]} numberOfLines={1}>
                 {selectedGem.city}, {selectedGem.province}
                 {selectedDistance ? ` • ${selectedDistance}` : ''}
               </Text>
