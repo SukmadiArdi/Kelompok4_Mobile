@@ -1,9 +1,9 @@
 import { showCoursework } from '@/src/constants/coursework';
 import { useFonts } from 'expo-font';
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider, useRootNavigationState, useRouter, useSegments } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider, useRootNavigationState, useRouter, useSegments, type ErrorBoundaryProps } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
-import { ActivityIndicator, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import 'react-native-reanimated';
 
@@ -15,29 +15,79 @@ import { useNotificationResponse } from '@/hooks/useNotificationResponse';
 import { BrandLogo } from '@/src/components/common/BrandLogo';
 import { configureForegroundNotificationHandler } from '@/src/services/pushNotificationService';
 
-export {
-  ErrorBoundary,
-} from 'expo-router';
+/**
+ * Custom Error Boundary agar jika terjadi runtime error JS di production APK,
+ * aplikasi tidak langsung force close melainkan menampilkan layar pemulihan aman.
+ */
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  useEffect(() => {
+    try {
+      SplashScreen.hideAsync().catch(() => {});
+    } catch {
+      // Abaikan jika splash screen sudah disembunyikan
+    }
+  }, []);
+
+  return (
+    <View
+      style={{
+        flex: 1,
+        justifyContent: 'center',
+        alignItems: 'center',
+        backgroundColor: '#FDFBF7',
+        padding: 24,
+        gap: 12,
+      }}>
+      <Text style={{ fontSize: 20, fontWeight: '800', color: '#1E293B', textAlign: 'center' }}>
+        Terjadi Kendala Sementara
+      </Text>
+      <Text style={{ fontSize: 13, color: '#64748B', textAlign: 'center', lineHeight: 20 }}>
+        {error?.message || 'Aplikasi mengalami gangguan tak terduga. Silakan muat ulang.'}
+      </Text>
+      <Pressable
+        onPress={retry}
+        style={{
+          marginTop: 8,
+          backgroundColor: '#D95338',
+          paddingHorizontal: 20,
+          paddingVertical: 12,
+          borderRadius: 12,
+        }}>
+        <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 14 }}>
+          Muat Ulang Aplikasi
+        </Text>
+      </Pressable>
+    </View>
+  );
+}
 
 export const unstable_settings = {
   anchor: '(tabs)',
 };
 
-SplashScreen.preventAutoHideAsync();
+try {
+  SplashScreen.preventAutoHideAsync().catch(() => {});
+} catch {
+  // Aman diabaikan jika native splash screen tidak tersedia
+}
 
 export default function RootLayout() {
-  const [loaded, error] = useFonts({
+  const [loaded, fontError] = useFonts({
     SpaceMono: require('../assets/fonts/SpaceMono-Regular.ttf'),
   });
 
   useEffect(() => {
-    if (error) throw error;
-  }, [error]);
+    if (fontError) {
+      console.warn('[RootLayout] Gagal memuat font SpaceMono, menggunakan font sistem:', fontError);
+    }
+  }, [fontError]);
+
+  const fontsReady = loaded || Boolean(fontError);
 
   return (
     <AuthProvider>
       <AppProvider>
-        <RootLayoutNav fontsLoaded={loaded} />
+        <RootLayoutNav fontsLoaded={fontsReady} />
       </AppProvider>
     </AuthProvider>
   );
@@ -58,13 +108,21 @@ function RootLayoutNav({ fontsLoaded }: { fontsLoaded: boolean }) {
   useNotificationResponse();
 
   useEffect(() => {
-    configureForegroundNotificationHandler();
+    try {
+      configureForegroundNotificationHandler();
+    } catch (err) {
+      console.warn('[RootLayout] Gagal inisialisasi notification handler:', err);
+    }
   }, []);
 
   // Sembunyikan native splash screen setelah font & sesi auth siap dimuat
   useEffect(() => {
     if (fontsLoaded && !isInitializing) {
-      SplashScreen.hideAsync().catch(() => {});
+      try {
+        SplashScreen.hideAsync().catch(() => {});
+      } catch {
+        // Abaikan jika sudah tertutup
+      }
     }
   }, [fontsLoaded, isInitializing]);
 

@@ -17,22 +17,26 @@ export const DEFAULT_DEMO_PUSH_TOKEN = 'ExponentPushToken[LokalTripDemo_Takdir09
  * Memastikan alert banner, suara, dan badge tetap aktif ditampilkan di layar.
  */
 export function configureForegroundNotificationHandler(): void {
-  void getNotificationsModule().then((Notifications) => {
-    if (!Notifications) return;
-    try {
-      Notifications.setNotificationHandler({
-        handleNotification: async () => ({
-          shouldShowAlert: true,
-          shouldPlaySound: true,
-          shouldSetBadge: true,
-          shouldShowBanner: true,
-          shouldShowList: true,
-        }),
-      });
-    } catch (error) {
-      console.warn('[NotificationService] Gagal mengatur notification handler:', error);
-    }
-  });
+  void getNotificationsModule()
+    .then((Notifications) => {
+      if (!Notifications) return;
+      try {
+        Notifications.setNotificationHandler({
+          handleNotification: async () => ({
+            shouldShowAlert: true,
+            shouldPlaySound: true,
+            shouldSetBadge: true,
+            shouldShowBanner: true,
+            shouldShowList: true,
+          }),
+        });
+      } catch (error) {
+        console.warn('[NotificationService] Gagal mengatur notification handler:', error);
+      }
+    })
+    .catch((err) => {
+      console.warn('[NotificationService] Gagal memuat modul notifikasi:', err);
+    });
 }
 
 /**

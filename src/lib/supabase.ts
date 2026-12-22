@@ -56,9 +56,12 @@ export const ExpoSecureStoreAdapter = {
   },
 };
 
-const supabaseUrl =
-  (process.env.EXPO_PUBLIC_SUPABASE_URL || '').trim() ||
-  'https://xyzcompany.supabase.co';
+const rawSupabaseUrl = (process.env.EXPO_PUBLIC_SUPABASE_URL || '').trim();
+const isValidHttpUrl = /^https?:\/\/[^\s/$.?#].[^\s]*$/i.test(rawSupabaseUrl);
+
+const supabaseUrl = isValidHttpUrl
+  ? rawSupabaseUrl
+  : 'https://xyzcompany.supabase.co';
 
 const supabaseAnonKey =
   (process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || '').trim() ||
@@ -73,6 +76,7 @@ export const isSupabaseConfigured = (): boolean => {
   const url = (process.env.EXPO_PUBLIC_SUPABASE_URL || '').trim();
   const key = (process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || '').trim();
   return (
+    isValidHttpUrl &&
     !!url &&
     !!key &&
     !url.includes('xyzcompany') &&
@@ -80,6 +84,12 @@ export const isSupabaseConfigured = (): boolean => {
     !key.includes('dummy_anon_key')
   );
 };
+
+if (!isValidHttpUrl && rawSupabaseUrl.length > 0) {
+  console.warn(
+    `[Supabase Config Warning] EXPO_PUBLIC_SUPABASE_URL tidak valid ("${rawSupabaseUrl}"). Menggunakan mode fallback aman.`
+  );
+}
 
 if (isSupabaseSecretKeyUsed()) {
   console.warn(
@@ -91,7 +101,7 @@ if (isSupabaseSecretKeyUsed()) {
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   auth: {
     storage: ExpoSecureStoreAdapter,
-    autoRefreshToken: true,
+    autoRefreshToken: isSupabaseConfigured(),
     persistSession: true,
     detectSessionInUrl: false,
   },
