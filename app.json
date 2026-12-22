@@ -69,7 +69,17 @@
           "locationWhenInUsePermission": "Izinkan aplikasi mengakses lokasi Anda untuk mendeteksi posisi dan rekomendasi destinasi terdekat."
         }
       ],
-      "expo-status-bar"
+      "expo-status-bar",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "enableMinifyInReleaseBuilds": false,
+            "enableShrinkResourcesInReleaseBuilds": false,
+            "extraProguardRules": "-keep class androidx.work.** { *; }\n-keep class * extends androidx.work.Worker { *; }\n-keep class * extends androidx.work.ListenableWorker { *; }\n-keep class androidx.work.impl.WorkDatabase { *; }\n-keep class androidx.work.impl.WorkDatabase_Impl { *; }\n-keep class * extends androidx.room.RoomDatabase { *; }\n-keep class androidx.room.** { *; }\n-keep class * extends androidx.startup.Initializer { *; }\n-keep class androidx.startup.** { *; }\n-dontwarn androidx.work.**"
+          }
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true
