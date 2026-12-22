@@ -20,8 +20,8 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_SUPABASE_URL": "https://clpoybzifatasjnpoish.supabase.co",
-        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_pfT6xqKI567Od_3JEUqN9A_PVwBSsIg",
+        "EXPO_PUBLIC_SUPABASE_URL": "https://mxhldrdfsofbifxgwrht.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_oVrP9Amv2aTod8Exfrz_HA_1Cc_kthV",
         "EXPO_PUBLIC_API_BASE_URL": "https://api.lokaltrip.id"
       }
     }
