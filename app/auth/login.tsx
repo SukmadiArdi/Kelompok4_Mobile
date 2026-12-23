@@ -1,5 +1,5 @@
 import { showCoursework } from '@/src/constants/coursework';
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -14,12 +14,15 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons, Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { Colors, Typography, Spacing, BorderRadius } from '@/src/constants/Theme';
+import { Typography, Spacing, BorderRadius } from '@/src/constants/Theme';
+import { useAppTheme, ThemePalette } from '@/src/hooks/useAppTheme';
 import { BrandLogo } from '@/src/components/common/BrandLogo';
 import { useAuth } from '@/src/context/AuthContext';
 import { getSupabaseStatus } from '@/src/services/supabaseClient';
 
 export default function LoginScreen() {
+  const { colors: Colors } = useAppTheme();
+  const styles = useMemo(() => createStyles(Colors), [Colors]);
   const { login, loginDemo, isLoading } = useAuth();
 
   const [email, setEmail] = useState('');
@@ -228,7 +231,7 @@ export default function LoginScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: ThemePalette) => StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: Colors.background,

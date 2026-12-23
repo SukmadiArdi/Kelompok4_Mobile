@@ -32,6 +32,11 @@ export interface Experience {
   availableSlots: string[];
   description: string;
   maxParticipants: number;
+  transportEstimate?: number;
+  transportLabel?: string;
+  additionalEstimate?: number;
+  additionalLabel?: string;
+  craftProductIds?: string[];
 }
 
 export type GemDifficulty = 'Mudah' | 'Sedang' | 'Menantang';
@@ -80,6 +85,13 @@ export interface HiddenGem {
   description: string;
   reviews: GemReview[];
   isBookmarked?: boolean;
+  ticketPrice?: number;
+  ticketPriceLabel?: string;
+  ticketPriceNote?: string;
+  ticketPurchaseMethod?: string;
+  ticketPurchaseSteps?: string[];
+  ticketOpenHours?: string;
+  ticketBookingUrl?: string | null;
 }
 
 export type ProductCategory = 'Semua' | 'Wastra & Batik' | 'Gerabah & Keramik' | 'Anyaman Bambu' | 'Ukiran Kayu' | 'Aksesoris Etnik';
@@ -124,6 +136,29 @@ export interface CartItem {
   selectedVariant?: string;
 }
 
+export interface BookingCraftItem {
+  id: string;
+  productId?: string;
+  name: string;
+  category: string;
+  artisanName: string;
+  village: string;
+  price: number;
+  quantity: number;
+  image: string;
+}
+
+export interface BookingCostBreakdown {
+  experienceSubtotal: number;
+  transportEstimate: number;
+  transportLabel: string;
+  additionalEstimate: number;
+  additionalLabel: string;
+  tripEstimatedCost: number;
+  craftsSubtotal: number;
+  grandTotalEstimate: number;
+}
+
 export interface Booking {
   id: string;
   experienceId: string;
@@ -137,6 +172,8 @@ export interface Booking {
   status: 'Dikonfirmasi' | 'Selesai' | 'Menunggu';
   guideName: string;
   createdAt: string;
+  selectedCrafts?: BookingCraftItem[];
+  costBreakdown?: BookingCostBreakdown;
 }
 export interface User {
   id: string;

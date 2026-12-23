@@ -50,7 +50,7 @@ export const DarkColors: typeof Colors = {
   surface: '#1E293B',
   surfaceSubtle: '#283548',
   border: '#334155',
-  borderLight: '#1E293B',
+  borderLight: '#2D3C52',
 
   text: '#F8FAFC',
   textSecondary: '#94A3B8',

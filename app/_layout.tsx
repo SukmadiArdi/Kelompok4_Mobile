@@ -24,6 +24,8 @@ export const unstable_settings = {
 };
 
 SplashScreen.preventAutoHideAsync();
+// Konfigurasi handler notifikasi foreground di tingkat atas (Modul 6 Bab 2.1)
+configureForegroundNotificationHandler();
 
 export default function RootLayout() {
   const [loaded, error] = useFonts({
@@ -54,8 +56,14 @@ function RootLayoutNav({ fontsLoaded }: { fontsLoaded: boolean }) {
   const darkMode = isDarkTheme(userPreferences.theme, systemColorScheme);
   const themeColors = getThemeColors(userPreferences.theme, systemColorScheme);
 
-  // [WEEK 11 - TASK 03: GLOBAL NOTIFICATION TAP & DEEP LINK LISTENER]
-  useNotificationResponse();
+  const isNavigationReady =
+    fontsLoaded && !isInitializing && Boolean(rootNavigationState?.key) && isAuthenticated;
+
+  // [MODUL 6: GLOBAL NOTIFICATION LIFECYCLE & DEEP LINK ROUTING]
+  useNotificationResponse({
+    enableListeners: true,
+    isNavigationReady,
+  });
 
   useEffect(() => {
     configureForegroundNotificationHandler();
@@ -198,6 +206,13 @@ function RootLayoutNav({ fontsLoaded }: { fontsLoaded: boolean }) {
             title: 'Tentang LokalTrip',
           }}
         />
+        <Stack.Screen
+          name="notifications"
+          options={{
+            headerShown: false,
+            animation: 'slide_from_right',
+          }}
+        />
         <Stack.Protected guard={showCoursework}>
           <Stack.Screen
             name="docs/index"
@@ -211,13 +226,6 @@ function RootLayoutNav({ fontsLoaded }: { fontsLoaded: boolean }) {
             options={{
               headerShown: true,
               title: 'Detail Materi',
-            }}
-          />
-          <Stack.Screen
-            name="notifications"
-            options={{
-              headerShown: false,
-              animation: 'slide_from_right',
             }}
           />
         </Stack.Protected>

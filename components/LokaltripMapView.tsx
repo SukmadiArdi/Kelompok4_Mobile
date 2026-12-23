@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useMemo } from 'react';
+import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
 import {
   View,
   Text,
@@ -9,7 +9,8 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { Ionicons, Feather } from '@expo/vector-icons';
-import MapView, { Marker, Circle, Region } from 'react-native-maps';
+import { WebView } from 'react-native-webview';
+import { useAppTheme, ThemePalette } from '@/src/hooks/useAppTheme';
 import {
   GeofenceZone,
   GEOFENCE_ZONES,
@@ -47,6 +48,165 @@ export interface LokaltripMapViewProps {
   style?: StyleProp<ViewStyle>;
 }
 
+function buildGeofenceLeafletHtml(
+  zones: GeofenceZone[],
+  initialLat: number,
+  initialLng: number,
+  initialActiveZoneId: string | null
+): string {
+  const zonesJson = JSON.stringify(zones);
+  const activeIdJson = JSON.stringify(initialActiveZoneId);
+
+  return `<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body, #map { width: 100%; height: 100%; overflow: hidden; background: #E2E8F0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; }
+    .leaflet-control-attribution { font-size: 9px !important; opacity: 0.7; }
+    .dest-pin {
+      width: 30px; height: 30px; border-radius: 15px;
+      background: #EA580C; border: 2.5px solid #FFFFFF;
+      display: flex; align-items: center; justify-content: center;
+      color: #FFFFFF; font-size: 13px; font-weight: 800;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.28);
+      transition: transform 0.2s ease, background 0.2s ease;
+    }
+    .dest-pin.active {
+      background: #10B981;
+      transform: scale(1.18);
+    }
+    .user-wrap {
+      position: relative; width: 40px; height: 40px;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .user-pulse {
+      position: absolute; width: 36px; height: 36px; border-radius: 18px;
+      background: rgba(29, 78, 216, 0.28);
+      animation: pulse 1.8s infinite;
+    }
+    .user-pulse.active { background: rgba(16, 185, 129, 0.35); }
+    .user-dot {
+      position: relative; z-index: 2;
+      width: 20px; height: 20px; border-radius: 10px;
+      background: #1D4ED8; border: 3px solid #FFFFFF;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+    }
+    .user-dot.active { background: #10B981; }
+    @keyframes pulse {
+      0% { transform: scale(0.75); opacity: 0.9; }
+      70% { transform: scale(1.3); opacity: 0.1; }
+      100% { transform: scale(0.75); opacity: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <script>
+    const zones = ${zonesJson};
+    let activeZoneId = ${activeIdJson};
+    let userLat = ${initialLat};
+    let userLng = ${initialLng};
+
+    const map = L.map('map', {
+      center: [userLat, userLng],
+      zoom: 14,
+      zoomControl: false,
+      attributionControl: true
+    });
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '&copy; OpenStreetMap'
+    }).addTo(map);
+
+    const circleMap = {};
+    const destMarkerMap = {};
+
+    function createDestIcon(isActive) {
+      return L.divIcon({
+        className: '',
+        html: '<div class="dest-pin ' + (isActive ? 'active' : '') + '">' + (isActive ? '✓' : '★') + '</div>',
+        iconSize: [30, 30],
+        iconAnchor: [15, 15],
+        popupAnchor: [0, -16]
+      });
+    }
+
+    function createUserIcon(isInside) {
+      return L.divIcon({
+        className: '',
+        html: '<div class="user-wrap"><div class="user-pulse ' + (isInside ? 'active' : '') + '"></div><div class="user-dot ' + (isInside ? 'active' : '') + '"></div></div>',
+        iconSize: [40, 40],
+        iconAnchor: [20, 20],
+        popupAnchor: [0, -18]
+      });
+    }
+
+    zones.forEach(function(zone) {
+      const isActive = activeZoneId === zone.id;
+      const circle = L.circle([zone.latitude, zone.longitude], {
+        radius: zone.radius,
+        weight: isActive ? 3 : 2,
+        color: isActive ? '#10B981' : '#1D4ED8',
+        fillColor: isActive ? '#10B981' : '#1D4ED8',
+        fillOpacity: isActive ? 0.24 : 0.12
+      }).addTo(map);
+      circleMap[zone.id] = circle;
+
+      const marker = L.marker([zone.latitude, zone.longitude], {
+        icon: createDestIcon(isActive)
+      }).addTo(map);
+      marker.bindPopup('<b>' + zone.name + '</b><br/>' + zone.category + ' &bull; Radius ' + zone.radius + 'm');
+      destMarkerMap[zone.id] = marker;
+    });
+
+    const userMarker = L.marker([userLat, userLng], {
+      icon: createUserIcon(Boolean(activeZoneId)),
+      zIndexOffset: 1000
+    }).addTo(map);
+    userMarker.bindPopup('<b>Lokasi Anda</b>');
+
+    window.updateGeofenceState = function(lat, lng, newActiveId, shouldFly, zoomLevel) {
+      userLat = lat;
+      userLng = lng;
+      activeZoneId = newActiveId || null;
+
+      userMarker.setLatLng([userLat, userLng]);
+      userMarker.setIcon(createUserIcon(Boolean(activeZoneId)));
+
+      zones.forEach(function(zone) {
+        const isActive = activeZoneId === zone.id;
+        if (circleMap[zone.id]) {
+          circleMap[zone.id].setStyle({
+            weight: isActive ? 3 : 2,
+            color: isActive ? '#10B981' : '#1D4ED8',
+            fillColor: isActive ? '#10B981' : '#1D4ED8',
+            fillOpacity: isActive ? 0.24 : 0.12
+          });
+        }
+        if (destMarkerMap[zone.id]) {
+          destMarkerMap[zone.id].setIcon(createDestIcon(isActive));
+        }
+      });
+
+      if (shouldFly) {
+        map.flyTo([userLat, userLng], zoomLevel || 15, { duration: 0.65 });
+      }
+    };
+
+    window.flyToCoordinates = function(lat, lng, zoomLevel) {
+      map.flyTo([lat, lng], zoomLevel || 14, { duration: 0.65 });
+    };
+  </script>
+</body>
+</html>`;
+}
+
 export const LokaltripMapView: React.FC<LokaltripMapViewProps> = ({
   userLatitude,
   userLongitude,
@@ -55,7 +215,13 @@ export const LokaltripMapView: React.FC<LokaltripMapViewProps> = ({
   customZones = GEOFENCE_ZONES,
   style,
 }) => {
-  const mapRef = useRef<MapView | null>(null);
+  const { colors: Colors, darkMode } = useAppTheme();
+  const styles = useMemo(() => createStyles(Colors, darkMode), [Colors, darkMode]);
+  const webViewRef = useRef<WebView | null>(null);
+  const [initialCoords] = useState(() => ({
+    lat: userLatitude ?? DEFAULT_MAP_COORDINATES.latitude,
+    lng: userLongitude ?? DEFAULT_MAP_COORDINATES.longitude,
+  }));
 
   // Responsivitas tinggi layar & toggle expand
   const { height: screenHeight } = useWindowDimensions();
@@ -69,6 +235,7 @@ export const LokaltripMapView: React.FC<LokaltripMapViewProps> = ({
   const [simulatedLng, setSimulatedLng] = useState<number | null>(null);
   const [selectedZoneIndex, setSelectedZoneIndex] = useState<number>(0);
   const [isBannerVisible, setIsBannerVisible] = useState<boolean>(true);
+  const [isMapReady, setIsMapReady] = useState<boolean>(false);
 
   // Target destinasi untuk simulasi masuk/keluar
   const targetZone = customZones[selectedZoneIndex] || customZones[0];
@@ -82,6 +249,53 @@ export const LokaltripMapView: React.FC<LokaltripMapViewProps> = ({
     return checkGeofenceStatus(effectiveLat, effectiveLng, customZones);
   }, [effectiveLat, effectiveLng, customZones]);
 
+  const activeZoneId = geofenceResult.activeZone?.id ?? null;
+
+  // Bangun HTML Leaflet sekali per perubahan daftar zona agar WebView tidak reload terus-menerus
+  const leafletHtml = useMemo(
+    () =>
+      buildGeofenceLeafletHtml(
+        customZones,
+        initialCoords.lat,
+        initialCoords.lng,
+        null
+      ),
+    [customZones, initialCoords.lat, initialCoords.lng]
+  );
+
+  const pushStateToMap = useCallback(
+    (lat: number, lng: number, zoneId: string | null, shouldFly = false, zoom = 15) => {
+      const wv = webViewRef.current as { injectJavaScript?: (script: string) => void } | null;
+      if (!wv?.injectJavaScript) return;
+      const js = `
+        if (typeof window.updateGeofenceState === 'function') {
+          window.updateGeofenceState(${lat}, ${lng}, ${JSON.stringify(zoneId)}, ${shouldFly}, ${zoom});
+        }
+        true;
+      `;
+      wv.injectJavaScript(js);
+    },
+    []
+  );
+
+  const flyCameraTo = useCallback((lat: number, lng: number, zoom = 14) => {
+    const wv = webViewRef.current as { injectJavaScript?: (script: string) => void } | null;
+    if (!wv?.injectJavaScript) return;
+    const js = `
+      if (typeof window.flyToCoordinates === 'function') {
+        window.flyToCoordinates(${lat}, ${lng}, ${zoom});
+      }
+      true;
+    `;
+    wv.injectJavaScript(js);
+  }, []);
+
+  // Sinkronkan posisi marker & warna lingkaran geofence ke Leaflet setiap koordinat berubah
+  useEffect(() => {
+    if (!isMapReady) return;
+    pushStateToMap(effectiveLat, effectiveLng, activeZoneId, false);
+  }, [isMapReady, effectiveLat, effectiveLng, activeZoneId, pushStateToMap]);
+
   // Ref untuk melacak perubahan status enter/exit geofence
   const prevInsideZoneIdRef = useRef<string | null>(null);
 
@@ -92,7 +306,6 @@ export const LokaltripMapView: React.FC<LokaltripMapViewProps> = ({
 
     if (currentZone && currentZoneId !== prevZoneId) {
       // Enter Event terpicu!
-      setIsBannerVisible(true);
       if (onEnterGeofence) {
         onEnterGeofence(currentZone);
       }
@@ -109,60 +322,28 @@ export const LokaltripMapView: React.FC<LokaltripMapViewProps> = ({
 
   // Handler: Pusatkan kamera peta ke posisi pengguna saat ini
   const handleCenterToUser = () => {
-    if (mapRef.current) {
-      const region: Region = {
-        latitude: effectiveLat,
-        longitude: effectiveLng,
-        latitudeDelta: 0.015,
-        longitudeDelta: 0.015,
-      };
-      mapRef.current.animateToRegion(region, 600);
-    }
+    flyCameraTo(effectiveLat, effectiveLng, 15);
   };
 
   // Handler: Simulasi masuk ke dalam radius area destinasi (Enter Event demo)
   const handleSimulateEnterArea = () => {
-    // Geser koordinat ke ~80 meter dari titik tengah destinasi (pasti masuk radius 500m)
     const insideLat = targetZone.latitude + 0.0006;
     const insideLng = targetZone.longitude + 0.0006;
 
     setSimulatedLat(insideLat);
     setSimulatedLng(insideLng);
     setIsBannerVisible(true);
-
-    if (mapRef.current) {
-      mapRef.current.animateToRegion(
-        {
-          latitude: insideLat,
-          longitude: insideLng,
-          latitudeDelta: 0.012,
-          longitudeDelta: 0.012,
-        },
-        700
-      );
-    }
+    pushStateToMap(insideLat, insideLng, targetZone.id, true, 16);
   };
 
   // Handler: Simulasi keluar dari radius area destinasi (Exit Event demo)
   const handleSimulateExitArea = () => {
-    // Geser koordinat ke ~1.8 km dari destinasi (di luar radius 500m)
     const outsideLat = targetZone.latitude + 0.016;
     const outsideLng = targetZone.longitude + 0.016;
 
     setSimulatedLat(outsideLat);
     setSimulatedLng(outsideLng);
-
-    if (mapRef.current) {
-      mapRef.current.animateToRegion(
-        {
-          latitude: outsideLat,
-          longitude: outsideLng,
-          latitudeDelta: 0.03,
-          longitudeDelta: 0.03,
-        },
-        700
-      );
-    }
+    pushStateToMap(outsideLat, outsideLng, null, true, 13);
   };
 
   // Handler: Reset koordinat simulasi kembali ke GPS asli
@@ -171,18 +352,8 @@ export const LokaltripMapView: React.FC<LokaltripMapViewProps> = ({
     setSimulatedLng(null);
     const realLat = userLatitude ?? DEFAULT_MAP_COORDINATES.latitude;
     const realLng = userLongitude ?? DEFAULT_MAP_COORDINATES.longitude;
-
-    if (mapRef.current) {
-      mapRef.current.animateToRegion(
-        {
-          latitude: realLat,
-          longitude: realLng,
-          latitudeDelta: 0.015,
-          longitudeDelta: 0.015,
-        },
-        600
-      );
-    }
+    const realResult = checkGeofenceStatus(realLat, realLng, customZones);
+    pushStateToMap(realLat, realLng, realResult.activeZone?.id ?? null, true, 14);
   };
 
   // Ganti destinasi target untuk pengujian simulasi
@@ -190,127 +361,30 @@ export const LokaltripMapView: React.FC<LokaltripMapViewProps> = ({
     const nextIdx = (selectedZoneIndex + 1) % customZones.length;
     setSelectedZoneIndex(nextIdx);
     const nextZone = customZones[nextIdx];
-    if (mapRef.current && nextZone) {
-      mapRef.current.animateToRegion(
-        {
-          latitude: nextZone.latitude,
-          longitude: nextZone.longitude,
-          latitudeDelta: 0.02,
-          longitudeDelta: 0.02,
-        },
-        600
-      );
+    if (nextZone) {
+      flyCameraTo(nextZone.latitude, nextZone.longitude, 14);
     }
   };
 
   return (
     <View style={[styles.container, { height: dynamicMapHeight }, style]}>
       {/* =================================================================== */}
-      {/* 1. MAPVIEW UTAMA DENGAN MARKER & GEOFENCE CIRCLE                    */}
+      {/* 1. PETA LEAFLET (OPENSTREETMAP) DENGAN MARKER & LINGKARAN GEOFENCE  */}
       {/* =================================================================== */}
-      <MapView
-        ref={mapRef}
+      <WebView
+        ref={webViewRef}
+        originWhitelist={['*']}
+        source={{ html: leafletHtml }}
         style={styles.map}
-        initialRegion={{
-          latitude: effectiveLat,
-          longitude: effectiveLng,
-          latitudeDelta: DEFAULT_MAP_COORDINATES.latitudeDelta,
-          longitudeDelta: DEFAULT_MAP_COORDINATES.longitudeDelta,
+        javaScriptEnabled={true}
+        domStorageEnabled={true}
+        nestedScrollEnabled={true}
+        overScrollMode="never"
+        onLoadEnd={() => {
+          setIsMapReady(true);
+          pushStateToMap(effectiveLat, effectiveLng, activeZoneId, true, 14);
         }}
-        showsUserLocation={false} // Kami render marker pengguna kustom agar visual konsisten
-        showsMyLocationButton={false}
-      >
-        {/* Render Lingkaran Geofencing (Radius 500 meter) - Task 03B */}
-        {customZones.map((zone) => {
-          const isUserInsideThisZone =
-            geofenceResult.isInsideGeofence &&
-            geofenceResult.activeZone?.id === zone.id;
-
-          return (
-            <Circle
-              key={`geofence-circle-${zone.id}`}
-              center={{
-                latitude: zone.latitude,
-                longitude: zone.longitude,
-              }}
-              radius={zone.radius}
-              strokeWidth={isUserInsideThisZone ? 3 : 2}
-              strokeColor={
-                isUserInsideThisZone ? '#10B981' : 'rgba(29, 78, 216, 0.75)'
-              }
-              fillColor={
-                isUserInsideThisZone
-                  ? 'rgba(16, 185, 129, 0.25)'
-                  : 'rgba(29, 78, 216, 0.12)'
-              }
-            />
-          );
-        })}
-
-        {/* Render Marker Destinasi Wisata - Task 02 */}
-        {customZones.map((zone) => {
-          const isUserInsideThisZone =
-            geofenceResult.isInsideGeofence &&
-            geofenceResult.activeZone?.id === zone.id;
-
-          return (
-            <Marker
-              key={`dest-marker-${zone.id}`}
-              coordinate={{
-                latitude: zone.latitude,
-                longitude: zone.longitude,
-              }}
-              title={zone.name}
-              description={`${zone.category} • Radius Geofence: ${zone.radius}m`}
-            >
-              <View
-                style={[
-                  styles.destMarkerBadge,
-                  isUserInsideThisZone && styles.destMarkerBadgeActive,
-                ]}
-              >
-                <Ionicons
-                  name={isUserInsideThisZone ? 'checkmark-circle' : 'trail-sign'}
-                  size={16}
-                  color="#FFFFFF"
-                />
-              </View>
-            </Marker>
-          );
-        })}
-
-        {/* Render Marker Posisi Pengguna */}
-        <Marker
-          coordinate={{
-            latitude: effectiveLat,
-            longitude: effectiveLng,
-          }}
-          title="Lokasi Anda"
-          description={
-            geofenceResult.isInsideGeofence
-              ? `Di dalam area ${geofenceResult.activeZone?.name}`
-              : 'Di luar area geofence wisata'
-          }
-          zIndex={999}
-        >
-          <View style={styles.userMarkerOuter}>
-            <View
-              style={[
-                styles.userMarkerPulse,
-                geofenceResult.isInsideGeofence && styles.userMarkerPulseActive,
-              ]}
-            />
-            <View
-              style={[
-                styles.userMarkerCenter,
-                geofenceResult.isInsideGeofence && styles.userMarkerCenterActive,
-              ]}
-            >
-              <Ionicons name="navigate" size={13} color="#FFFFFF" />
-            </View>
-          </View>
-        </Marker>
-      </MapView>
+      />
 
       {/* =================================================================== */}
       {/* 2. FEEDBACK BANNER INTERAKTIF (ENTER GEOFENCE EVENT)                */}
@@ -406,13 +480,13 @@ export const LokaltripMapView: React.FC<LokaltripMapViewProps> = ({
       </View>
 
       {/* =================================================================== */}
-      {/* 5. TOOLBAR KONTROL SIMULASI GEOFENCE (TASK 03B DEMO)                */}
+      {/* 5. TOOLBAR KONTROL SIMULASI GEOFENCE                                */}
       {/* =================================================================== */}
       <View style={styles.simulationControlCard}>
         <View style={styles.simHeaderRow}>
           <View style={styles.simTitleGroup}>
             <Ionicons name="hardware-chip-outline" size={16} color="#1D4ED8" />
-            <Text style={styles.simTitleText}>
+            <Text style={styles.simTitleText} numberOfLines={1}>
               Simulasi Geofence: {targetZone.name}
             </Text>
           </View>
@@ -427,7 +501,6 @@ export const LokaltripMapView: React.FC<LokaltripMapViewProps> = ({
         </View>
 
         <View style={styles.simButtonRow}>
-          {/* Tombol Simulasi Masuk Area (Memicu Enter Event) */}
           <TouchableOpacity
             style={[
               styles.simActionBtn,
@@ -441,7 +514,6 @@ export const LokaltripMapView: React.FC<LokaltripMapViewProps> = ({
             <Text style={styles.simEnterBtnText}>Simulasi Masuk Area</Text>
           </TouchableOpacity>
 
-          {/* Tombol Simulasi Keluar Area (Memicu Exit Event) */}
           <TouchableOpacity
             style={[styles.simActionBtn, styles.simExitBtn]}
             onPress={handleSimulateExitArea}
@@ -451,7 +523,6 @@ export const LokaltripMapView: React.FC<LokaltripMapViewProps> = ({
             <Text style={styles.simExitBtnText}>Keluar Area</Text>
           </TouchableOpacity>
 
-          {/* Tombol Reset Koordinat ke GPS */}
           {simulatedLat !== null && (
             <TouchableOpacity
               style={styles.simResetBtn}
@@ -476,72 +547,18 @@ export const LokaltripMapView: React.FC<LokaltripMapViewProps> = ({
 
 export default LokaltripMapView;
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: ThemePalette, darkMode: boolean) => StyleSheet.create({
   container: {
     width: '100%',
     borderRadius: 18,
     overflow: 'hidden',
     position: 'relative',
-    backgroundColor: '#E2E8F0',
+    backgroundColor: Colors.surfaceSubtle,
   },
   map: {
     ...StyleSheet.absoluteFill,
+    backgroundColor: Colors.surfaceSubtle,
   },
-  // Marker Pengguna
-  userMarkerOuter: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    width: 44,
-    height: 44,
-  },
-  userMarkerPulse: {
-    position: 'absolute',
-    width: 38,
-    height: 38,
-    borderRadius: 19,
-    backgroundColor: 'rgba(29, 78, 216, 0.25)',
-  },
-  userMarkerPulseActive: {
-    backgroundColor: 'rgba(16, 185, 129, 0.35)',
-  },
-  userMarkerCenter: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    backgroundColor: '#1D4ED8',
-    borderWidth: 2.5,
-    borderColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.25,
-    shadowRadius: 3,
-    elevation: 4,
-  },
-  userMarkerCenterActive: {
-    backgroundColor: '#10B981',
-  },
-  // Marker Destinasi
-  destMarkerBadge: {
-    padding: 6,
-    borderRadius: 14,
-    backgroundColor: '#EA580C',
-    borderWidth: 2,
-    borderColor: '#FFFFFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
-    shadowRadius: 3,
-    elevation: 3,
-  },
-  destMarkerBadgeActive: {
-    backgroundColor: '#10B981',
-    transform: [{ scale: 1.15 }],
-  },
-  // Enter Event Feedback Banner
   enterBannerWrapper: {
     position: 'absolute',
     top: 12,
@@ -550,13 +567,13 @@ const styles = StyleSheet.create({
     zIndex: 10,
   },
   enterBanner: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Colors.surface,
     borderRadius: 14,
     padding: 14,
     flexDirection: 'row',
     alignItems: 'flex-start',
     borderWidth: 1.5,
-    borderColor: '#10B981',
+    borderColor: Colors.success,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 3 },
     shadowOpacity: 0.12,
@@ -567,7 +584,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: '#D1FAE5',
+    backgroundColor: Colors.successLight,
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: 12,
@@ -584,8 +601,8 @@ const styles = StyleSheet.create({
   bannerTagText: {
     fontSize: 9,
     fontWeight: '800',
-    color: '#059669',
-    backgroundColor: '#ECFDF5',
+    color: Colors.success,
+    backgroundColor: Colors.successLight,
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 4,
@@ -594,17 +611,17 @@ const styles = StyleSheet.create({
   bannerRadiusText: {
     fontSize: 10,
     fontWeight: '600',
-    color: '#64748B',
+    color: Colors.textSecondary,
   },
   bannerTitleText: {
     fontSize: 14,
     fontWeight: '700',
-    color: '#0F172A',
+    color: Colors.text,
     marginBottom: 2,
   },
   bannerDescText: {
     fontSize: 12,
-    color: '#64748B',
+    color: Colors.textSecondary,
     marginBottom: 4,
   },
   bannerDistanceRow: {
@@ -615,19 +632,18 @@ const styles = StyleSheet.create({
   bannerDistanceText: {
     fontSize: 11,
     fontWeight: '600',
-    color: '#059669',
+    color: Colors.success,
   },
   bannerCloseBtn: {
     padding: 4,
     marginLeft: 6,
   },
-  // Outside Status Badge
   outsideStatusBadge: {
     position: 'absolute',
     top: 12,
     left: 12,
     right: 12,
-    backgroundColor: 'rgba(255, 255, 255, 0.94)',
+    backgroundColor: darkMode ? 'rgba(30, 41, 59, 0.94)' : 'rgba(255, 255, 255, 0.94)',
     borderRadius: 10,
     paddingVertical: 8,
     paddingHorizontal: 12,
@@ -635,7 +651,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: Colors.border,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.06,
@@ -645,10 +661,9 @@ const styles = StyleSheet.create({
   },
   outsideStatusText: {
     fontSize: 12,
-    color: '#475569',
+    color: Colors.textSecondary,
     flex: 1,
   },
-  // Floating Map Controls (Resize & Locate)
   mapControlsColumn: {
     position: 'absolute',
     right: 14,
@@ -660,7 +675,7 @@ const styles = StyleSheet.create({
     width: 42,
     height: 42,
     borderRadius: 21,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#000',
@@ -669,19 +684,18 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
     elevation: 4,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: Colors.border,
   },
-  // Toolbar Kontrol Simulasi
   simulationControlCard: {
     position: 'absolute',
     left: 12,
     right: 12,
     bottom: 12,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Colors.surface,
     borderRadius: 14,
     padding: 12,
     borderWidth: 1,
-    borderColor: '#CBD5E1',
+    borderColor: Colors.border,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.1,
@@ -704,19 +718,19 @@ const styles = StyleSheet.create({
   simTitleText: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#1E293B',
+    color: Colors.text,
     flex: 1,
   },
   switchTargetBtn: {
     paddingHorizontal: 8,
     paddingVertical: 3,
-    backgroundColor: '#EFF6FF',
+    backgroundColor: Colors.oceanLight,
     borderRadius: 6,
   },
   switchTargetText: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#1D4ED8',
+    color: Colors.ocean,
   },
   simButtonRow: {
     flexDirection: 'row',
@@ -742,12 +756,12 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   simExitBtn: {
-    backgroundColor: '#F1F5F9',
+    backgroundColor: Colors.surfaceSubtle,
     borderWidth: 1,
-    borderColor: '#CBD5E1',
+    borderColor: Colors.border,
   },
   simExitBtnText: {
-    color: '#1E293B',
+    color: Colors.text,
     fontSize: 12,
     fontWeight: '600',
   },
@@ -758,14 +772,14 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 8,
-    backgroundColor: '#FEE2E2',
+    backgroundColor: Colors.dangerLight,
     alignItems: 'center',
     justifyContent: 'center',
   },
   simStatusIndicator: {
     marginTop: 6,
     fontSize: 10,
-    color: '#059669',
+    color: Colors.success,
     textAlign: 'center',
     fontWeight: '600',
   },

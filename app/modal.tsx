@@ -1,12 +1,15 @@
 import { showCoursework } from '@/src/constants/coursework';
-import React from 'react';
+import React, { useMemo } from 'react';
 import { View, Text, StyleSheet, ScrollView, Pressable } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { Colors } from '@/src/constants/Theme';
+import { useAppTheme, ThemePalette } from '@/src/hooks/useAppTheme';
 import { BrandLogo } from '@/src/components/common/BrandLogo';
 
 export default function ModalScreen() {
+  const { colors: Colors } = useAppTheme();
+  const styles = useMemo(() => createStyles(Colors), [Colors]);
+
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       <BrandLogo size={76} borderRadius={22} style={styles.logoBox} />
@@ -124,7 +127,7 @@ export default function ModalScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: ThemePalette) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: Colors.background,

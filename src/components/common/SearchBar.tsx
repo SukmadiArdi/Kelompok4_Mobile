@@ -1,7 +1,7 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { View, TextInput, StyleSheet, Pressable, Text } from 'react-native';
 import { Feather } from '@expo/vector-icons';
-import { Colors } from '../../constants/Theme';
+import { useAppTheme, ThemePalette } from '../../hooks/useAppTheme';
 
 interface SearchBarProps {
   value: string;
@@ -20,6 +20,9 @@ export const SearchBar: React.FC<SearchBarProps> = ({
   showFilter = true,
   filterBadgeCount = 0,
 }) => {
+  const { colors: Colors, darkMode } = useAppTheme();
+  const styles = useMemo(() => createStyles(Colors, darkMode), [Colors, darkMode]);
+
   return (
     <View style={styles.container}>
       <View style={styles.inputContainer}>
@@ -71,7 +74,7 @@ export const SearchBar: React.FC<SearchBarProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: ThemePalette, darkMode: boolean) => StyleSheet.create({
   container: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -115,7 +118,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: '#FED7D0',
+    borderColor: darkMode ? Colors.border : '#FED7D0',
     position: 'relative',
   },
   filterButtonActive: {

@@ -1,8 +1,9 @@
-import React, { useEffect, useRef, useMemo, useImperativeHandle, forwardRef } from 'react';
+import React, { useEffect, useRef, useMemo, useState, useImperativeHandle, forwardRef } from 'react';
 import { View, StyleSheet } from 'react-native';
 import { WebView } from 'react-native-webview';
 import { HiddenGem } from '../../types';
 import { generateLeafletHtml, LeafletUserLocation } from './leafletHtml';
+import type { RoadRouteResult } from '../../services/routingService';
 
 export interface ResetViewOptions {
   lat?: number;
@@ -19,6 +20,7 @@ export interface MapLeafletHandle {
   centerToCoordinates: (lat: number, lng: number, zoom?: number) => void;
   centerToUser: () => void;
   fitAll: () => void;
+  fitRoute: () => void;
   focusGem: (id: string) => void;
 }
 
@@ -27,6 +29,7 @@ export interface MapLeafletProps {
   selectedGem: HiddenGem | null;
   onSelectGem: (gem: HiddenGem) => void;
   userLocation?: LeafletUserLocation | null;
+  route?: RoadRouteResult | null;
   nearestGemId?: string | null;
   recommendedGemIds?: string[];
   distanceMap?: Record<string, string>;
@@ -41,6 +44,7 @@ export const MapLeaflet = forwardRef<MapLeafletHandle, MapLeafletProps>(
       selectedGem,
       onSelectGem,
       userLocation = null,
+      route = null,
       nearestGemId = null,
       recommendedGemIds = [],
       distanceMap = {},
@@ -50,42 +54,31 @@ export const MapLeaflet = forwardRef<MapLeafletHandle, MapLeafletProps>(
     ref
   ) => {
     const webViewRef = useRef<WebView | null>(null);
-    const initialSelectedIdRef = useRef<string | null>(selectedGem?.id ?? null);
-
-    const userLat = userLocation?.latitude ?? null;
-    const userLng = userLocation?.longitude ?? null;
-    const userAcc = userLocation?.accuracy ?? null;
-    const userAddr = userLocation?.address ?? null;
+    const [initialSelectedId] = useState<string | null>(() => selectedGem?.id ?? null);
+    const [initialUserLocation] = useState<LeafletUserLocation | null>(() => userLocation);
     const recKey = recommendedGemIds.join(',');
-    const distKey = JSON.stringify(distanceMap);
 
+    // Regenerate HTML hanya jika daftar gems atau mode layer berubah —
+    // update posisi GPS live & garis rute dikirim langsung via injectJavaScript tanpa reload WebView!
     const htmlContent = useMemo(
       () =>
         generateLeafletHtml({
           gems,
-          selectedGemId: initialSelectedIdRef.current,
-          userLocation:
-            userLat !== null && userLng !== null
-              ? {
-                  latitude: userLat,
-                  longitude: userLng,
-                  accuracy: userAcc,
-                  address: userAddr,
-                }
-              : null,
+          selectedGemId: initialSelectedId,
+          userLocation: initialUserLocation,
           nearestGemId,
           recommendedGemIds,
           distanceMap,
           mapType,
           center:
-            userLat !== null && userLng !== null
-              ? [userLat, userLng]
+            initialUserLocation && typeof initialUserLocation.latitude === 'number'
+              ? [initialUserLocation.latitude, initialUserLocation.longitude]
               : [-2.5, 118.0],
-          zoom: userLat !== null && userLng !== null ? 9 : 5,
+          zoom: initialUserLocation ? 9 : 5,
           fitAllOnLoad: true,
         }),
       // eslint-disable-next-line react-hooks/exhaustive-deps
-      [gems, mapType, userLat, userLng, userAcc, userAddr, nearestGemId, recKey, distKey]
+      [gems, mapType, nearestGemId, recKey]
     );
 
     const sendCommand = (type: string, payload?: Record<string, any>) => {
@@ -123,6 +116,9 @@ export const MapLeaflet = forwardRef<MapLeafletHandle, MapLeafletProps>(
       fitAll: () => {
         sendCommand('FIT_ALL');
       },
+      fitRoute: () => {
+        sendCommand('FIT_ROUTE');
+      },
       focusGem: (id: string) => {
         sendCommand('FOCUS_GEM', { id });
       },
@@ -148,6 +144,32 @@ export const MapLeaflet = forwardRef<MapLeafletHandle, MapLeafletProps>(
       }
     }, [selectedGem]);
 
+    // Update titik biru GPS secara live tanpa reload WebView
+    useEffect(() => {
+      if (userLocation && webViewRef.current) {
+        sendCommand('UPDATE_USER_LOCATION', { location: userLocation });
+      }
+    }, [userLocation]);
+
+    // Gambar / hapus garis rute jalan raya (OSRM) secara live
+    useEffect(() => {
+      if (!webViewRef.current) return;
+      if (route && route.coordinates.length >= 2) {
+        sendCommand('DRAW_ROUTE', { route, fitRoute: false });
+      } else {
+        sendCommand('CLEAR_ROUTE');
+      }
+    }, [route]);
+
+    const handleWebViewLoadEnd = () => {
+      if (userLocation) {
+        sendCommand('UPDATE_USER_LOCATION', { location: userLocation });
+      }
+      if (route && route.coordinates.length >= 2) {
+        sendCommand('DRAW_ROUTE', { route, fitRoute: false });
+      }
+    };
+
     return (
       <View style={[styles.container, { height }]}>
         <WebView
@@ -155,6 +177,7 @@ export const MapLeaflet = forwardRef<MapLeafletHandle, MapLeafletProps>(
           originWhitelist={['*']}
           source={{ html: htmlContent }}
           onMessage={handleMessage}
+          onLoadEnd={handleWebViewLoadEnd}
           style={styles.webView}
           javaScriptEnabled={true}
           domStorageEnabled={true}

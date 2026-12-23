@@ -18,15 +18,6 @@
 import * as SecureStore from 'expo-secure-store';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { Experience, HiddenGem, ArtisanProduct, Booking } from '../types';
-import {
-  MOCK_EXPERIENCES,
-  MOCK_HIDDEN_GEMS,
-  MOCK_ARTISANS,
-  INITIAL_BOOKINGS,
-} from '../data/mockData';
-import experiencesJson from '../data/experiences.json';
-import hiddenGemsJson from '../data/hidden-gems.json';
-import artisanProductsJson from '../data/artisan-products.json';
 
 // Mengambil Base URL dari environment variable (.env)
 declare const process: { env: Record<string, string | undefined> };
@@ -374,6 +365,16 @@ export interface ExperienceApiDto {
   availableSlots?: string[];
   max_participants?: number;
   maxParticipants?: number;
+  transport_estimate?: number | string;
+  transportEstimate?: number | string;
+  transport_label?: string;
+  transportLabel?: string;
+  additional_estimate?: number | string;
+  additionalEstimate?: number | string;
+  additional_label?: string;
+  additionalLabel?: string;
+  craft_product_ids?: string[];
+  craftProductIds?: string[];
 }
 
 export interface HiddenGemApiDto {
@@ -388,6 +389,7 @@ export interface HiddenGemApiDto {
   difficulty?: string;
   best_time?: string;
   bestTime?: string;
+  activities?: string[];
   tips?: string[];
   etiquette?: string[];
   image?: string;
@@ -417,6 +419,20 @@ export interface HiddenGemApiDto {
     date?: string;
   };
   reviews?: HiddenGem['reviews'];
+  ticket_price?: number | string;
+  ticketPrice?: number | string;
+  ticket_price_label?: string;
+  ticketPriceLabel?: string;
+  ticket_price_note?: string;
+  ticketPriceNote?: string;
+  ticket_purchase_method?: string;
+  ticketPurchaseMethod?: string;
+  ticket_purchase_steps?: string[];
+  ticketPurchaseSteps?: string[];
+  ticket_open_hours?: string;
+  ticketOpenHours?: string;
+  ticket_booking_url?: string | null;
+  ticketBookingUrl?: string | null;
 }
 
 export interface ArtisanProductApiDto {
@@ -501,6 +517,17 @@ export function mapDtoToExperience(item: ExperienceApiDto): Experience {
     availableSlots: item.availableSlots || item.available_slots || ['09:00 WIB', '13:30 WIB'],
     description: item.description || 'Lokakarya budaya interaktif bersama praktisi lokal.',
     maxParticipants: item.maxParticipants ?? item.max_participants ?? 10,
+    transportEstimate:
+      item.transportEstimate !== undefined || item.transport_estimate !== undefined
+        ? Number(item.transportEstimate ?? item.transport_estimate) || 0
+        : undefined,
+    transportLabel: item.transportLabel ?? item.transport_label ?? undefined,
+    additionalEstimate:
+      item.additionalEstimate !== undefined || item.additional_estimate !== undefined
+        ? Number(item.additionalEstimate ?? item.additional_estimate) || 0
+        : undefined,
+    additionalLabel: item.additionalLabel ?? item.additional_label ?? undefined,
+    craftProductIds: item.craftProductIds ?? item.craft_product_ids ?? undefined,
   };
 }
 
@@ -516,6 +543,7 @@ export function mapDtoToHiddenGem(item: HiddenGemApiDto): HiddenGem {
     province: item.province || 'D.I. Yogyakarta',
     difficulty: (item.difficulty as any) || 'Sedang',
     bestTime: item.bestTime || item.best_time || '07:00 - 11:00 WIB',
+    activities: Array.isArray(item.activities) ? item.activities : [],
     tips: item.tips || ['Bawa air minum yang cukup', 'Gunakan sepatu trekking'],
     etiquette: item.etiquette || ['Jaga kebersihan dan bawa kembali sampah Anda'],
     mapCoords: {
@@ -547,6 +575,18 @@ export function mapDtoToHiddenGem(item: HiddenGemApiDto): HiddenGem {
     },
     description: item.description || 'Destinasi indah dengan panorama alami yang masih asri.',
     reviews: item.reviews || [],
+    ticketPrice:
+      item.ticketPrice !== undefined || item.ticket_price !== undefined
+        ? Number(item.ticketPrice ?? item.ticket_price) || 0
+        : undefined,
+    ticketPriceLabel: item.ticketPriceLabel ?? item.ticket_price_label ?? undefined,
+    ticketPriceNote: item.ticketPriceNote ?? item.ticket_price_note ?? undefined,
+    ticketPurchaseMethod: item.ticketPurchaseMethod ?? item.ticket_purchase_method ?? undefined,
+    ticketPurchaseSteps: Array.isArray(item.ticketPurchaseSteps ?? item.ticket_purchase_steps)
+      ? (item.ticketPurchaseSteps ?? item.ticket_purchase_steps)
+      : undefined,
+    ticketOpenHours: item.ticketOpenHours ?? item.ticket_open_hours ?? undefined,
+    ticketBookingUrl: item.ticketBookingUrl ?? item.ticket_booking_url ?? null,
   };
 }
 
@@ -683,16 +723,59 @@ async function fetchCollectionWithFallback<TDto, TModel>({
 }
 
 /**
- * Mengambil data Experience dari Supabase / REST API
+ * Mengambil relasi wisata <-> kerajinan dari tabel `experience_products` di Supabase.
+ */
+async function fetchExperienceCraftLinksMap(): Promise<Record<string, string[]>> {
+  if (!isSupabaseConfigured()) return {};
+  try {
+    const { data, error } = await supabase
+      .from('experience_products')
+      .select('experience_id, product_id, sort_order')
+      .order('sort_order', { ascending: true });
+
+    if (error || !Array.isArray(data)) {
+      return {};
+    }
+
+    const map: Record<string, string[]> = {};
+    for (const row of data as { experience_id: string; product_id: string }[]) {
+      if (!row.experience_id || !row.product_id) continue;
+      if (!map[row.experience_id]) {
+        map[row.experience_id] = [];
+      }
+      map[row.experience_id].push(row.product_id);
+    }
+    return map;
+  } catch (err) {
+    console.warn('[ApiService] Gagal memuat relasi experience_products:', err);
+    return {};
+  }
+}
+
+/**
+ * Mengambil data Experience dari Supabase / REST API beserta relasi kerajinan lokalnya
  */
 export async function fetchExperiencesApi(): Promise<ApiFetchResult<Experience[]>> {
-  return fetchCollectionWithFallback<ExperienceApiDto, Experience>({
-    tableName: 'experiences',
-    endpoint: '/experiences',
-    mapper: mapDtoToExperience,
-    fallbackData: (experiencesJson as Experience[]) || MOCK_EXPERIENCES,
-    label: 'fetchExperiencesApi',
-  });
+  const [expResult, craftLinksMap] = await Promise.all([
+    fetchCollectionWithFallback<ExperienceApiDto, Experience>({
+      tableName: 'experiences',
+      endpoint: '/experiences',
+      mapper: mapDtoToExperience,
+      fallbackData: [],
+      label: 'fetchExperiencesApi',
+    }),
+    fetchExperienceCraftLinksMap(),
+  ]);
+
+  const enriched = expResult.data.map((exp) => ({
+    ...exp,
+    craftProductIds: craftLinksMap[exp.id] ?? exp.craftProductIds ?? [],
+  }));
+
+  return {
+    ...expResult,
+    data: enriched,
+  };
 }
 
 /**
@@ -703,7 +786,7 @@ export async function fetchHiddenGemsApi(): Promise<ApiFetchResult<HiddenGem[]>>
     tableName: 'gems',
     endpoint: '/gems',
     mapper: mapDtoToHiddenGem,
-    fallbackData: (hiddenGemsJson as HiddenGem[]) || MOCK_HIDDEN_GEMS,
+    fallbackData: [],
     label: 'fetchHiddenGemsApi',
   });
 }
@@ -716,7 +799,7 @@ export async function fetchArtisanProductsApi(): Promise<ApiFetchResult<ArtisanP
     tableName: 'products',
     endpoint: '/products',
     mapper: mapDtoToArtisanProduct,
-    fallbackData: (artisanProductsJson as ArtisanProduct[]) || MOCK_ARTISANS,
+    fallbackData: [],
     label: 'fetchArtisanProductsApi',
   });
 }
@@ -798,7 +881,7 @@ export async function getExperienceById(id: string): Promise<Experience | undefi
     tableName: 'experiences',
     endpoint: '/experiences',
     mapper: mapDtoToExperience,
-    fallbackData: (experiencesJson as Experience[]) || MOCK_EXPERIENCES,
+    fallbackData: [],
     label: 'getExperienceById',
   });
 }
@@ -821,7 +904,7 @@ export async function getHiddenGemById(id: string): Promise<HiddenGem | undefine
     tableName: 'gems',
     endpoint: '/gems',
     mapper: mapDtoToHiddenGem,
-    fallbackData: (hiddenGemsJson as HiddenGem[]) || MOCK_HIDDEN_GEMS,
+    fallbackData: [],
     label: 'getHiddenGemById',
   });
 }
@@ -844,9 +927,97 @@ export async function getArtisanProductById(id: string): Promise<ArtisanProduct 
     tableName: 'products',
     endpoint: '/products',
     mapper: mapDtoToArtisanProduct,
-    fallbackData: (artisanProductsJson as ArtisanProduct[]) || MOCK_ARTISANS,
+    fallbackData: [],
     label: 'getArtisanProductById',
   });
+}
+
+/**
+ * Menyimpan booking baru (beserta kerajinan pilihan & rincian estimasi) ke Supabase `public.bookings`
+ * jika user sedang login dengan sesi Supabase Auth yang aktif.
+ */
+export async function saveBookingToSupabase(booking: Booking): Promise<boolean> {
+  if (!isSupabaseConfigured()) return false;
+  try {
+    const { data: sessionData } = await supabase.auth.getSession();
+    const authUserId = sessionData.session?.user?.id;
+    if (!authUserId) return false;
+
+    const { error } = await supabase.from('bookings').upsert(
+      {
+        id: booking.id,
+        user_id: authUserId,
+        experience_id: booking.experienceId,
+        experience_title: booking.experienceTitle,
+        experience_image: booking.experienceImage,
+        location: booking.location,
+        date: booking.date,
+        time_slot: booking.timeSlot,
+        guests_count: booking.guestsCount,
+        total_price: booking.totalPrice,
+        status: booking.status,
+        guide_name: booking.guideName,
+        selected_crafts: booking.selectedCrafts || [],
+        cost_breakdown: booking.costBreakdown || null,
+      },
+      { onConflict: 'id' }
+    );
+
+    if (error) {
+      console.warn('[ApiService] Gagal sync booking ke Supabase:', error.message);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.warn('[ApiService] Exception saat sync booking ke Supabase:', err);
+    return false;
+  }
+}
+
+/**
+ * Mengambil riwayat booking milik pengguna aktif dari Supabase `public.bookings`.
+ */
+export async function fetchUserBookingsFromSupabase(): Promise<Booking[]> {
+  if (!isSupabaseConfigured()) return [];
+  try {
+    const { data: sessionData } = await supabase.auth.getSession();
+    const authUserId = sessionData.session?.user?.id;
+    if (!authUserId) return [];
+
+    const { data, error } = await supabase
+      .from('bookings')
+      .select('*')
+      .eq('user_id', authUserId)
+      .order('created_at', { ascending: false });
+
+    if (error || !Array.isArray(data)) {
+      return [];
+    }
+
+    return data.map((row: any): Booking => ({
+      id: String(row.id),
+      experienceId: String(row.experience_id),
+      experienceTitle: String(row.experience_title),
+      experienceImage: String(row.experience_image || ''),
+      location: String(row.location || ''),
+      date: String(row.date || ''),
+      timeSlot: String(row.time_slot || ''),
+      guestsCount: Number(row.guests_count) || 1,
+      totalPrice: Number(row.total_price) || 0,
+      status: (row.status as Booking['status']) || 'Dikonfirmasi',
+      guideName: String(row.guide_name || ''),
+      createdAt: row.created_at
+        ? String(row.created_at).split('T')[0]
+        : new Date().toISOString().split('T')[0],
+      selectedCrafts: Array.isArray(row.selected_crafts) && row.selected_crafts.length > 0
+        ? row.selected_crafts
+        : undefined,
+      costBreakdown: row.cost_breakdown || undefined,
+    }));
+  } catch (err) {
+    console.warn('[ApiService] Gagal memuat booking dari Supabase:', err);
+    return [];
+  }
 }
 
 /**
@@ -854,6 +1025,10 @@ export async function getArtisanProductById(id: string): Promise<ArtisanProduct 
  * Endpoint: GET /bookings
  */
 export async function getBookings(userId?: string): Promise<Booking[]> {
+  if (isSupabaseConfigured()) {
+    const cloudBookings = await fetchUserBookingsFromSupabase();
+    if (cloudBookings.length > 0) return cloudBookings;
+  }
   if (API_BASE_URL) {
     try {
       const query = userId ? `?userId=${encodeURIComponent(userId)}` : '';
@@ -863,7 +1038,7 @@ export async function getBookings(userId?: string): Promise<Booking[]> {
     }
   }
   await delay(SIMULATED_DELAY_MS);
-  return INITIAL_BOOKINGS;
+  return [];
 }
 
 export interface CreateBookingPayload {
@@ -890,9 +1065,7 @@ export async function createBooking(payload: CreateBookingPayload): Promise<Book
   }
 
   await delay(SIMULATED_DELAY_MS);
-  const experience = ((experiencesJson as Experience[]) || MOCK_EXPERIENCES).find(
-    (e) => e.id === payload.experienceId
-  );
+  const experience = await getExperienceById(payload.experienceId);
   if (!experience) {
     throw new Error(`Pengalaman tidak ditemukan: ${payload.experienceId}`);
   }

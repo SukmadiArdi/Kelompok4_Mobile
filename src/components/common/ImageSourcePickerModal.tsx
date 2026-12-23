@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
   View,
   Text,
@@ -9,7 +9,7 @@ import {
   Platform,
 } from 'react-native';
 import { Ionicons, Feather } from '@expo/vector-icons';
-import { Colors } from '@/src/constants/Theme';
+import { useAppTheme, ThemePalette } from '@/src/hooks/useAppTheme';
 
 interface ImageSourcePickerModalProps {
   visible: boolean;
@@ -28,6 +28,9 @@ export const ImageSourcePickerModal: React.FC<ImageSourcePickerModalProps> = ({
   title = 'Pilih Sumber Foto',
   subtitle = 'Ambil foto baru secara langsung atau gunakan foto dari galeri perangkat',
 }) => {
+  const { colors: Colors } = useAppTheme();
+  const styles = useMemo(() => createStyles(Colors), [Colors]);
+
   return (
     <Modal
       visible={visible}
@@ -57,8 +60,8 @@ export const ImageSourcePickerModal: React.FC<ImageSourcePickerModalProps> = ({
                     setTimeout(onSelectCamera, 200);
                   }}
                   activeOpacity={0.75}>
-                  <View style={[styles.iconCircle, { backgroundColor: '#E0F2FE' }]}>
-                    <Ionicons name="camera" size={24} color="#0284C7" />
+                  <View style={[styles.iconCircle, { backgroundColor: Colors.oceanLight }]}>
+                    <Ionicons name="camera" size={24} color={Colors.ocean} />
                   </View>
                   <View style={styles.optionTextContainer}>
                     <Text style={styles.optionTitle}>Ambil Foto dengan Kamera</Text>
@@ -77,8 +80,8 @@ export const ImageSourcePickerModal: React.FC<ImageSourcePickerModalProps> = ({
                     setTimeout(onSelectGallery, 200);
                   }}
                   activeOpacity={0.75}>
-                  <View style={[styles.iconCircle, { backgroundColor: '#ECFDF5' }]}>
-                    <Ionicons name="images" size={24} color="#059669" />
+                  <View style={[styles.iconCircle, { backgroundColor: Colors.secondaryLight }]}>
+                    <Ionicons name="images" size={24} color={Colors.secondary} />
                   </View>
                   <View style={styles.optionTextContainer}>
                     <Text style={styles.optionTitle}>Pilih dari Galeri Foto</Text>
@@ -105,7 +108,7 @@ export const ImageSourcePickerModal: React.FC<ImageSourcePickerModalProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: ThemePalette) => StyleSheet.create({
   overlay: {
     flex: 1,
     backgroundColor: 'rgba(15, 23, 42, 0.55)',

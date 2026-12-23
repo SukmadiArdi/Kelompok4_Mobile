@@ -1,7 +1,7 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors } from '../../constants/Theme';
+import { useAppTheme, ThemePalette } from '../../hooks/useAppTheme';
 
 interface RatingStarsProps {
   rating: number;
@@ -16,6 +16,9 @@ export const RatingStars: React.FC<RatingStarsProps> = ({
   size = 13,
   showText = true,
 }) => {
+  const { colors: Colors } = useAppTheme();
+  const styles = useMemo(() => createStyles(Colors), [Colors]);
+
   return (
     <View style={styles.container}>
       <Ionicons name="star" size={size} color={Colors.accent} />
@@ -31,7 +34,7 @@ export const RatingStars: React.FC<RatingStarsProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: ThemePalette) => StyleSheet.create({
   container: {
     flexDirection: 'row',
     alignItems: 'center',

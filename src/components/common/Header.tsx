@@ -1,13 +1,11 @@
-import { showCoursework } from '@/src/constants/coursework';
-import React, { useState } from 'react';
-import { View, Text, StyleSheet, Pressable, Platform, Image, Modal, ScrollView, TouchableOpacity } from 'react-native';
+import React from 'react';
+import { View, Text, StyleSheet, Pressable, Platform, Image } from 'react-native';
 import { Ionicons, Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useColorScheme } from '@/components/useColorScheme';
 import { Colors, getThemeColors, isDarkTheme } from '../../constants/Theme';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
-import { DeviceNotificationView } from '../profile/DeviceNotificationView';
 import { BrandLogo } from './BrandLogo';
 
 interface HeaderProps {
@@ -32,7 +30,6 @@ export const Header: React.FC<HeaderProps> = ({
   const systemScheme = useColorScheme();
   const { cartCount, userPreferences } = useApp();
   const { user, isAuthenticated } = useAuth();
-  const [isNotificationModalOpen, setIsNotificationModalOpen] = useState(false);
   const themeColors = getThemeColors(userPreferences.theme, systemScheme);
   const darkMode = isDarkTheme(userPreferences.theme, systemScheme);
 
@@ -111,11 +108,11 @@ export const Header: React.FC<HeaderProps> = ({
       <View style={styles.rightRow}>
         {rightAction}
 
-        {showCoursework && showNotification && (
+        {showNotification && (
           <Pressable
-            onPress={() => setIsNotificationModalOpen(true)}
+            onPress={() => router.push('/notifications')}
             accessibilityRole="button"
-            accessibilityLabel="Notifikasi"
+            accessibilityLabel="Pusat Notifikasi"
             style={({ pressed }) => [
               styles.actionButton,
               actionButtonSurface,
@@ -189,35 +186,6 @@ export const Header: React.FC<HeaderProps> = ({
           </Pressable>
         )}
       </View>
-
-      {/* Modal Push Notification & Device Registration (Week 11 Task 01) */}
-      {showCoursework && (
-        <Modal
-          visible={isNotificationModalOpen}
-          animationType="slide"
-          presentationStyle="pageSheet"
-          onRequestClose={() => setIsNotificationModalOpen(false)}>
-          <View style={styles.modalContainer}>
-            <View style={styles.modalTopBar}>
-              <View style={styles.modalTitleGroup}>
-                <Ionicons name="notifications" size={20} color={Colors.primary} />
-                <Text style={styles.modalHeaderTitle}>Push Notification (Week 11)</Text>
-              </View>
-              <TouchableOpacity
-                style={styles.modalCloseButton}
-                onPress={() => setIsNotificationModalOpen(false)}
-                hitSlop={8}>
-                <Ionicons name="close" size={22} color={Colors.text} />
-              </TouchableOpacity>
-            </View>
-            <ScrollView
-              showsVerticalScrollIndicator={false}
-              contentContainerStyle={styles.modalScrollContent}>
-              <DeviceNotificationView />
-            </ScrollView>
-          </View>
-        </Modal>
-      )}
     </View>
   );
 };

@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { ScrollView, Text, StyleSheet, Pressable } from 'react-native';
-import { Colors } from '../../constants/Theme';
+import { useAppTheme, ThemePalette } from '../../hooks/useAppTheme';
 
 interface CategoryPillsProps {
   categories: string[];
@@ -14,6 +14,9 @@ export const CategoryPills: React.FC<CategoryPillsProps> = ({
   activeCategory,
   onSelectCategory,
 }) => {
+  const { colors: Colors } = useAppTheme();
+  const styles = useMemo(() => createStyles(Colors), [Colors]);
+
   return (
     <ScrollView
       horizontal
@@ -43,7 +46,7 @@ export const CategoryPills: React.FC<CategoryPillsProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: ThemePalette) => StyleSheet.create({
   container: {
     paddingHorizontal: 20,
     gap: 8,

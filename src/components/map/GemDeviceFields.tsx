@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { UseLokaltripLocationReturn } from '@/hooks/useLokaltripLocation';
-import { Colors } from '@/src/constants/Theme';
+import { useAppTheme, ThemePalette } from '@/src/hooks/useAppTheme';
 import { imagePickerService } from '@/src/services/imagePickerService';
 
 interface Props {
@@ -14,6 +14,8 @@ interface Props {
 }
 
 export function GemDeviceFields({ gps, region, useGps, onUseGpsChange, photoUri, onPhotoChange }: Props) {
+  const { colors: Colors } = useAppTheme();
+  const styles = useMemo(() => createStyles(Colors), [Colors]);
   const [photoError, setPhotoError] = useState('');
   const photoRequest = useRef<symbol | null>(null);
 
@@ -87,7 +89,7 @@ export function GemDeviceFields({ gps, region, useGps, onUseGpsChange, photoUri,
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: ThemePalette) => StyleSheet.create({
   fields: { gap: 8 },
   label: { fontSize: 12, fontWeight: '700', color: Colors.text },
   hint: { fontSize: 13, lineHeight: 19, color: Colors.textSecondary },
@@ -96,6 +98,6 @@ const styles = StyleSheet.create({
     minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, borderRadius: 10,
     borderWidth: 1, borderColor: Colors.border, backgroundColor: Colors.surfaceSubtle,
   },
-  actionText: { color: Colors.primaryDark, fontWeight: '600', fontSize: 13 },
+  actionText: { color: Colors.primary, fontWeight: '600', fontSize: 13 },
   photo: { width: '100%', height: 150, borderRadius: 10 },
 });

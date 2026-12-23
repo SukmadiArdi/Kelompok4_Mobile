@@ -344,6 +344,9 @@ export function generateLeafletHtml(config: LeafletMapConfig): string {
 
     const markersMap = {};
     let userMarker = null;
+    let userAccuracyCircle = null;
+    const activeRouteLayer = L.layerGroup().addTo(map);
+    let lastRouteBounds = null;
 
     function getCategoryColor(cat) {
       if (cat === 'Pantai' || cat === 'Pantai Sunyi') return '#0EA5E9';
@@ -381,47 +384,110 @@ export function generateLeafletHtml(config: LeafletMapConfig): string {
       }
     }
 
-    // 1. Render Titik Lokasi Pengguna (Blue Pulsing Dot + Accuracy Ring)
-    if (userLoc && typeof userLoc.latitude === 'number' && typeof userLoc.longitude === 'number') {
-      const accRadius = typeof userLoc.accuracy === 'number' && userLoc.accuracy > 0
-        ? Math.min(Math.max(userLoc.accuracy, 25), 500)
-        : 60;
+    // 1. Render & Live-Update Titik Lokasi Pengguna (Blue Pulsing Dot + Accuracy Ring)
+    function upsertUserLocation(loc) {
+      if (!loc || typeof loc.latitude !== 'number' || typeof loc.longitude !== 'number') {
+        return;
+      }
+      const latLng = [loc.latitude, loc.longitude];
+      const accRadius = typeof loc.accuracy === 'number' && loc.accuracy > 0
+        ? Math.min(Math.max(loc.accuracy, 20), 500)
+        : 50;
 
-      L.circle([userLoc.latitude, userLoc.longitude], {
-        radius: accRadius,
-        color: '#2563EB',
-        weight: 1.5,
-        fillColor: '#3B82F6',
-        fillOpacity: 0.14,
-      }).addTo(map);
-
-      const userIcon = L.divIcon({
-        className: 'user-div-icon',
-        html: '<div class="user-pin-wrapper"><div class="user-pin-pulse"></div><div class="user-pin-core"></div></div>',
-        iconSize: [40, 40],
-        iconAnchor: [20, 20],
-        popupAnchor: [0, -16],
-      });
-
-      userMarker = L.marker([userLoc.latitude, userLoc.longitude], {
-        icon: userIcon,
-        zIndexOffset: 1000,
-      }).addTo(map);
-
-      const userAddrText = userLoc.address
-        ? escapeHtml(userLoc.address)
-        : userLoc.latitude.toFixed(5) + ', ' + userLoc.longitude.toFixed(5);
-      const accText = typeof userLoc.accuracy === 'number'
-        ? 'Akurasi GPS: ±' + userLoc.accuracy.toFixed(1) + ' m'
+      const userAddrText = loc.address
+        ? escapeHtml(loc.address)
+        : loc.latitude.toFixed(5) + ', ' + loc.longitude.toFixed(5);
+      const accText = typeof loc.accuracy === 'number'
+        ? 'Akurasi GPS: ±' + loc.accuracy.toFixed(1) + ' m'
         : 'Titik GPS perangkat Anda';
-
-      userMarker.bindPopup(\`
+      const popupHtml = \`
         <div class="user-popup-box">
-          <div class="user-popup-tag">📍 Posisi Anda</div>
+          <div class="user-popup-tag">📍 Posisi Live Anda</div>
           <div class="user-popup-title">Lokasi Anda Saat Ini</div>
           <div class="user-popup-desc">\${userAddrText}<br/><strong>\${accText}</strong></div>
         </div>
-      \`);
+      \`;
+
+      if (userAccuracyCircle) {
+        userAccuracyCircle.setLatLng(latLng);
+        userAccuracyCircle.setRadius(accRadius);
+      } else {
+        userAccuracyCircle = L.circle(latLng, {
+          radius: accRadius,
+          color: '#2563EB',
+          weight: 1.5,
+          fillColor: '#3B82F6',
+          fillOpacity: 0.14,
+        }).addTo(map);
+      }
+
+      if (userMarker) {
+        userMarker.setLatLng(latLng);
+        userMarker.setPopupContent(popupHtml);
+      } else {
+        const userIcon = L.divIcon({
+          className: 'user-div-icon',
+          html: '<div class="user-pin-wrapper"><div class="user-pin-pulse"></div><div class="user-pin-core"></div></div>',
+          iconSize: [40, 40],
+          iconAnchor: [20, 20],
+          popupAnchor: [0, -16],
+        });
+
+        userMarker = L.marker(latLng, {
+          icon: userIcon,
+          zIndexOffset: 1000,
+        }).addTo(map);
+        userMarker.bindPopup(popupHtml);
+      }
+    }
+
+    function drawRouteOnMap(routeData, shouldFit) {
+      activeRouteLayer.clearLayers();
+      lastRouteBounds = null;
+      if (!routeData || !Array.isArray(routeData.coordinates) || routeData.coordinates.length < 2) {
+        return;
+      }
+      var coords = routeData.coordinates;
+      var isRoad = !!routeData.isRoadRoute;
+
+      if (isRoad) {
+        // White casing underneath blue Google-Maps-style route line
+        L.polyline(coords, {
+          color: '#FFFFFF',
+          weight: 8,
+          opacity: 0.9,
+          lineCap: 'round',
+          lineJoin: 'round',
+        }).addTo(activeRouteLayer);
+
+        var mainLine = L.polyline(coords, {
+          color: '#2563EB',
+          weight: 4.5,
+          opacity: 0.95,
+          lineCap: 'round',
+          lineJoin: 'round',
+        }).addTo(activeRouteLayer);
+
+        lastRouteBounds = mainLine.getBounds();
+      } else {
+        var dashedLine = L.polyline(coords, {
+          color: '#64748B',
+          weight: 3,
+          opacity: 0.8,
+          dashArray: '8, 8',
+          lineCap: 'round',
+        }).addTo(activeRouteLayer);
+
+        lastRouteBounds = dashedLine.getBounds();
+      }
+
+      if (shouldFit && lastRouteBounds && lastRouteBounds.isValid()) {
+        map.fitBounds(lastRouteBounds, { padding: [44, 44], maxZoom: 15 });
+      }
+    }
+
+    if (userLoc) {
+      upsertUserLocation(userLoc);
     }
 
     // 2. Render Semua Marker Lokasi Wisata Sesuai Jenis/Filter yang Dicari
@@ -555,6 +621,17 @@ export function generateLeafletHtml(config: LeafletMapConfig): string {
         if (userMarker) {
           map.flyTo(userMarker.getLatLng(), 14, { duration: 0.9 });
           userMarker.openPopup();
+        }
+      } else if (data.type === 'UPDATE_USER_LOCATION' && data.location) {
+        upsertUserLocation(data.location);
+      } else if (data.type === 'DRAW_ROUTE') {
+        drawRouteOnMap(data.route, !!data.fitRoute);
+      } else if (data.type === 'CLEAR_ROUTE') {
+        activeRouteLayer.clearLayers();
+        lastRouteBounds = null;
+      } else if (data.type === 'FIT_ROUTE') {
+        if (lastRouteBounds && lastRouteBounds.isValid()) {
+          map.fitBounds(lastRouteBounds, { padding: [44, 44], maxZoom: 15 });
         }
       } else if (data.type === 'FIT_ALL') {
         fitAllMarkers(true);

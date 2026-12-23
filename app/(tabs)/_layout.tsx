@@ -24,7 +24,7 @@ export default function TabLayout() {
       <Tabs.Screen
         name="experiences"
         options={{
-          title: 'Booking',
+          title: 'Wisata',
         }}
       />
 

@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { Colors } from '@/src/constants/Theme';
+import { useAppTheme, ThemePalette } from '@/src/hooks/useAppTheme';
 import { searchWeatherLocations } from '@/src/services/weatherService';
 import type { NusantaraDestinationPoint } from '@/src/types';
 
 export function WeatherLocationSearch({ onSelect }: { onSelect: (place: NusantaraDestinationPoint) => void }) {
+  const { colors: Colors } = useAppTheme();
+  const styles = useMemo(() => createStyles(Colors), [Colors]);
   const [query, setQuery] = useState('');
   const [places, setPlaces] = useState<NusantaraDestinationPoint[]>([]);
   const [message, setMessage] = useState('');
@@ -83,10 +85,19 @@ export function WeatherLocationSearch({ onSelect }: { onSelect: (place: Nusantar
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: ThemePalette) => StyleSheet.create({
   container: { gap: 6, marginBottom: 8 },
   row: { flexDirection: 'row', gap: 8 },
-  input: { flex: 1, minHeight: 44, paddingHorizontal: 12, borderWidth: 1, borderColor: Colors.border, borderRadius: 10, color: Colors.text },
+  input: {
+    flex: 1,
+    minHeight: 44,
+    paddingHorizontal: 12,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.surfaceSubtle,
+    borderRadius: 10,
+    color: Colors.text,
+  },
   button: { minWidth: 48, alignItems: 'center', justifyContent: 'center' },
   result: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 10 },
   label: { color: Colors.ocean, fontWeight: '700' },

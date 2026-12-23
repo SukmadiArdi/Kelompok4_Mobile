@@ -6,12 +6,10 @@ import {
   ArtisanProduct,
   CartItem,
   Booking,
+  BookingCraftItem,
+  BookingCostBreakdown,
   GemReview,
 } from '../types';
-import {
-  MOCK_ARTISANS,
-  INITIAL_BOOKINGS,
-} from '../data/mockData';
 import {
   LocalStorage,
   LOCAL_STORAGE_KEYS,
@@ -23,7 +21,11 @@ import {
   SECURE_STORAGE_KEYS,
   SecureUserSession,
 } from '../services/secureStorage';
-import { fetchAllAppDataApi } from '../services/apiService';
+import {
+  fetchAllAppDataApi,
+  fetchUserBookingsFromSupabase,
+  saveBookingToSupabase,
+} from '../services/apiService';
 import * as Network from 'expo-network';
 import { networkService } from '../services/networkService';
 
@@ -79,7 +81,11 @@ interface AppContextType {
     experience: Experience,
     date: string,
     timeSlot: string,
-    guestsCount: number
+    guestsCount: number,
+    options?: {
+      selectedCrafts?: BookingCraftItem[];
+      costBreakdown?: BookingCostBreakdown;
+    }
   ) => Promise<Booking>;
 
   // Dynamic REST API Data & Status (Task 02)
@@ -170,16 +176,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         // Local Storage Loads
         const storedCart = await LocalStorage.getItem<CartItem[]>(
           LOCAL_STORAGE_KEYS.CART,
-          [
-            {
-              product: MOCK_ARTISANS[1], // Default demo item if empty
-              quantity: 1,
-            },
-          ]
+          []
         );
         const storedBookings = await LocalStorage.getItem<Booking[]>(
           LOCAL_STORAGE_KEYS.BOOKINGS,
-          INITIAL_BOOKINGS
+          []
         );
         const storedSavedGems = await LocalStorage.getItem<string[]>(
           LOCAL_STORAGE_KEYS.SAVED_GEMS,
@@ -230,11 +231,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         } else {
           setSecurityPin(pin);
         }
-
-        // Fetch initial snapshot for UI verification
-        const localData = await LocalStorage.getAllStoredData();
-        const secureData = await SecureStorage.getSecureStorageSnapshot();
-        setStorageSnapshot({ local: localData, secure: secureData });
       } catch (err) {
         console.error('Error loading initial app storage:', err);
       } finally {
@@ -277,20 +273,34 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setIsSyncing(true);
     setIsLoading(true);
     setApiError(null);
-    const startTime = Date.now();
     try {
       // 1. Cek konektivitas internet nyata (expo-network + ping cloud)
       const net = await networkService.checkConnection();
       setIsOnline(net.isOnline);
 
       // 2. Muat data aplikasi
-      const result = await fetchAllAppDataApi();
+      const [result, cloudBookings] = await Promise.all([
+        fetchAllAppDataApi(),
+        fetchUserBookingsFromSupabase(),
+      ]);
       const gemsWithReviews = await mergeStoredReviews(result.gems);
       setExperiences(result.experiences);
       setGems(gemsWithReviews);
       setProducts(result.products);
 
-      // Status Live/Online: Jika HP terhubung ke internet, anggap Online (walaupun REST API dummy fallback)
+      // Sinkronkan riwayat booking cloud dengan cache lokal (deduplikasi by ID)
+      if (cloudBookings.length > 0) {
+        const mergedMap = new Map<string, Booking>();
+        for (const cb of cloudBookings) mergedMap.set(cb.id, cb);
+        for (const lb of bookingsRef.current) {
+          if (!mergedMap.has(lb.id)) mergedMap.set(lb.id, lb);
+        }
+        const mergedBookings = Array.from(mergedMap.values());
+        bookingsRef.current = mergedBookings;
+        setBookings(mergedBookings);
+        void LocalStorage.setItem(LOCAL_STORAGE_KEYS.BOOKINGS, mergedBookings);
+      }
+
       const reallyOnline = net.isOnline || result.isLiveFromApi;
       setIsLiveFromApi(reallyOnline);
       setIsOnline(reallyOnline);
@@ -301,11 +311,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setIsOnline(net.isOnline);
       setIsLiveFromApi(net.isOnline);
     } finally {
-      // Pastikan indikator loading/animasi berputar berjalan selama 1.5 - 2 detik agar terlihat jelas oleh dosen
-      const elapsed = Date.now() - startTime;
-      if (elapsed < 1600) {
-        await new Promise((r) => setTimeout(r, 1600 - elapsed));
-      }
       setIsSyncing(false);
       setIsLoading(false);
     }
@@ -330,13 +335,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     })();
 
-    // 2. Listener realtime dari expo-network
+    // 2. Listener realtime dari expo-network (tanpa polling 3 detik yang membebani JS thread)
     const subscription = Network.addNetworkStateListener(async (state) => {
       if (!isMounted) return;
       const isConnected = !!state.isConnected && state.isInternetReachable !== false;
 
       if (!isConnected) {
-        console.log('[Network] Status: Perangkat Offline (Mode Offline / Fallback aktif)');
         setIsOnline(false);
         setIsLiveFromApi(false);
         prevOnline = false;
@@ -344,7 +348,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const verified = await networkService.checkConnection();
         if (!isMounted) return;
         if (verified.isOnline && !prevOnline) {
-          console.log('[Auto Re-sync] Internet HP kembali menyala! Memulai sinkronisasi otomatis...');
           prevOnline = true;
           void refreshApiData();
         } else {
@@ -355,28 +358,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     });
 
-    // 3. Heartbeat polling (setiap 3 detik) untuk mendeteksi perubahan airplane mode / wifi di Android/iOS emulator
-    const intervalId = setInterval(async () => {
-      if (!isMounted) return;
-      const status = await networkService.checkConnection();
-      if (!isMounted) return;
-
-      if (!status.isOnline && prevOnline) {
-        console.log('[Network] Koneksi terputus: Mode Offline');
-        prevOnline = false;
-        setIsOnline(false);
-        setIsLiveFromApi(false);
-      } else if (status.isOnline && !prevOnline) {
-        console.log('[Auto Re-sync] Reconnect terdeteksi! Memulai sinkronisasi otomatis...');
-        prevOnline = true;
-        void refreshApiData();
-      }
-    }, 3000);
-
     return () => {
       isMounted = false;
       subscription.remove();
-      clearInterval(intervalId);
     };
   }, [refreshApiData]);
 
@@ -388,15 +372,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, []);
 
   // 2. Persist Cart on change
-  const saveCartToStorage = useCallback(
-    (newCart: CartItem[]) => {
-      setCart(newCart);
-      void LocalStorage.setItem(LOCAL_STORAGE_KEYS.CART, newCart)
-        .then(refreshStorageSnapshot)
-        .catch((err) => console.error('Error saving cart to storage:', err));
-    },
-    [refreshStorageSnapshot]
-  );
+  const saveCartToStorage = useCallback((newCart: CartItem[]) => {
+    setCart(newCart);
+    void LocalStorage.setItem(LOCAL_STORAGE_KEYS.CART, newCart).catch((err) =>
+      console.error('Error saving cart to storage:', err)
+    );
+  }, []);
 
   const addToCart = useCallback(
     (product: ArtisanProduct, quantity: number = 1, variant?: string) => {
@@ -404,32 +385,30 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const existingIndex = prevCart.findIndex((item) => item.product.id === product.id);
         let updated: CartItem[];
         if (existingIndex > -1) {
-          updated = [...prevCart];
-          updated[existingIndex].quantity += quantity;
+          updated = prevCart.map((item, idx) =>
+            idx === existingIndex ? { ...item, quantity: item.quantity + quantity } : item
+          );
         } else {
           updated = [...prevCart, { product, quantity, selectedVariant: variant }];
         }
-        void LocalStorage.setItem(LOCAL_STORAGE_KEYS.CART, updated)
-          .then(refreshStorageSnapshot)
-          .catch((err) => console.error('Error saving cart to storage:', err));
+        void LocalStorage.setItem(LOCAL_STORAGE_KEYS.CART, updated).catch((err) =>
+          console.error('Error saving cart to storage:', err)
+        );
         return updated;
       });
     },
-    [refreshStorageSnapshot]
+    []
   );
 
-  const removeFromCart = useCallback(
-    (productId: string) => {
-      setCart((prevCart) => {
-        const updated = prevCart.filter((item) => item.product.id !== productId);
-        void LocalStorage.setItem(LOCAL_STORAGE_KEYS.CART, updated)
-          .then(refreshStorageSnapshot)
-          .catch((err) => console.error('Error saving cart to storage:', err));
-        return updated;
-      });
-    },
-    [refreshStorageSnapshot]
-  );
+  const removeFromCart = useCallback((productId: string) => {
+    setCart((prevCart) => {
+      const updated = prevCart.filter((item) => item.product.id !== productId);
+      void LocalStorage.setItem(LOCAL_STORAGE_KEYS.CART, updated).catch((err) =>
+        console.error('Error saving cart to storage:', err)
+      );
+      return updated;
+    });
+  }, []);
 
   const updateCartQuantity = useCallback(
     (productId: string, quantity: number) => {
@@ -441,13 +420,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         const updated = prevCart.map((item) =>
           item.product.id === productId ? { ...item, quantity } : item
         );
-        void LocalStorage.setItem(LOCAL_STORAGE_KEYS.CART, updated)
-          .then(refreshStorageSnapshot)
-          .catch((err) => console.error('Error saving cart to storage:', err));
+        void LocalStorage.setItem(LOCAL_STORAGE_KEYS.CART, updated).catch((err) =>
+          console.error('Error saving cart to storage:', err)
+        );
         return updated;
       });
     },
-    [removeFromCart, refreshStorageSnapshot]
+    [removeFromCart]
   );
 
   const clearCart = useCallback(() => {
@@ -466,11 +445,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       experience: Experience,
       date: string,
       timeSlot: string,
-      guestsCount: number
+      guestsCount: number,
+      options?: {
+        selectedCrafts?: BookingCraftItem[];
+        costBreakdown?: BookingCostBreakdown;
+      }
     ): Promise<Booking> => {
       if (!isStorageLoaded || bookingWritePending.current) {
         throw new Error('Penyimpanan sedang sibuk. Coba lagi sebentar.');
       }
+      const selectedCrafts = options?.selectedCrafts?.filter((c) => c.quantity > 0) || [];
+      const costBreakdown = options?.costBreakdown;
+      const computedTotal =
+        costBreakdown?.grandTotalEstimate ?? experience.price * guestsCount;
+
       const newBooking: Booking = {
         id: `book-${Date.now()}`,
         experienceId: experience.id,
@@ -480,10 +468,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         date,
         timeSlot,
         guestsCount,
-        totalPrice: experience.price * guestsCount,
+        totalPrice: computedTotal,
         status: 'Dikonfirmasi',
         guideName: experience.guide.name,
         createdAt: new Date().toISOString().split('T')[0],
+        ...(selectedCrafts.length > 0 ? { selectedCrafts } : {}),
+        ...(costBreakdown ? { costBreakdown } : {}),
       };
 
       bookingWritePending.current = true;
@@ -494,58 +484,48 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }
         bookingsRef.current = updated;
         setBookings(updated);
-        void refreshStorageSnapshot().catch(console.warn);
+        void saveBookingToSupabase(newBooking).catch(console.warn);
         return newBooking;
       } finally {
         bookingWritePending.current = false;
       }
     },
-    [isStorageLoaded, refreshStorageSnapshot]
+    [isStorageLoaded]
   );
 
   // 4. Persist Bookmark Gems on change
-  const toggleBookmarkGem = useCallback(
-    (gemId: string) => {
-      setSavedGemIds((prevIds) => {
-        const updated = prevIds.includes(gemId)
-          ? prevIds.filter((id) => id !== gemId)
-          : [...prevIds, gemId];
-        void LocalStorage.setItem(LOCAL_STORAGE_KEYS.SAVED_GEMS, updated)
-          .then(refreshStorageSnapshot)
-          .catch((err) => console.error('Error saving saved gems to storage:', err));
-        return updated;
-      });
-    },
-    [refreshStorageSnapshot]
-  );
+  const toggleBookmarkGem = useCallback((gemId: string) => {
+    setSavedGemIds((prevIds) => {
+      const updated = prevIds.includes(gemId)
+        ? prevIds.filter((id) => id !== gemId)
+        : [...prevIds, gemId];
+      void LocalStorage.setItem(LOCAL_STORAGE_KEYS.SAVED_GEMS, updated).catch((err) =>
+        console.error('Error saving saved gems to storage:', err)
+      );
+      return updated;
+    });
+  }, []);
 
   // 5. Persist Favorite Products on change
-  const toggleFavoriteProduct = useCallback(
-    (productId: string) => {
-      setFavoriteProductIds((prevIds) => {
-        const updated = prevIds.includes(productId)
-          ? prevIds.filter((id) => id !== productId)
-          : [...prevIds, productId];
-        void LocalStorage.setItem(LOCAL_STORAGE_KEYS.FAVORITE_PRODUCTS, updated)
-          .then(refreshStorageSnapshot)
-          .catch((err) => console.error('Error saving favorite products to storage:', err));
-        return updated;
-      });
-    },
-    [refreshStorageSnapshot]
-  );
+  const toggleFavoriteProduct = useCallback((productId: string) => {
+    setFavoriteProductIds((prevIds) => {
+      const updated = prevIds.includes(productId)
+        ? prevIds.filter((id) => id !== productId)
+        : [...prevIds, productId];
+      void LocalStorage.setItem(LOCAL_STORAGE_KEYS.FAVORITE_PRODUCTS, updated).catch((err) =>
+        console.error('Error saving favorite products to storage:', err)
+      );
+      return updated;
+    });
+  }, []);
 
   // 6. User Preferences Manager (Task 02 - Persistent AsyncStorage)
-  const updateUserPreferences = useCallback(
-    async (prefs: Partial<UserPreferences>) => {
-      const updated: UserPreferences = { ...userPreferencesRef.current, ...prefs };
-      userPreferencesRef.current = updated;
-      setUserPreferences(updated);
-      await LocalStorage.setItem(LOCAL_STORAGE_KEYS.USER_PREFERENCES, updated);
-      await refreshStorageSnapshot();
-    },
-    [refreshStorageSnapshot]
-  );
+  const updateUserPreferences = useCallback(async (prefs: Partial<UserPreferences>) => {
+    const updated: UserPreferences = { ...userPreferencesRef.current, ...prefs };
+    userPreferencesRef.current = updated;
+    setUserPreferences(updated);
+    await LocalStorage.setItem(LOCAL_STORAGE_KEYS.USER_PREFERENCES, updated);
+  }, []);
 
   // 6b. App Lifecycle Listener (Sprint 10 - Task 03: AppState)
   useEffect(() => {
@@ -582,7 +562,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setLifecycleLogs((prev) => [{ state: nextAppState, timestamp: timeStr, action: actionLabel }, ...prev].slice(0, 8));
 
         if (cameFromBackground) {
-          void refreshStorageSnapshot();
+          void networkService.checkConnection().then((status) => {
+            setIsOnline(status.isOnline);
+            setIsLiveFromApi(status.isOnline);
+          });
         }
       }
     });
@@ -591,7 +574,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return () => {
       subscription.remove();
     };
-  }, [refreshStorageSnapshot]);
+  }, []);
 
   // 7. Secure Storage Operations
   const handleSaveUserSession = useCallback(
@@ -677,7 +660,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           const gemReviews = currentStored[gemId] || [];
           currentStored[gemId] = [newReview, ...gemReviews];
           await LocalStorage.setItem(LOCAL_STORAGE_KEYS.CUSTOM_REVIEWS, currentStored);
-          await refreshStorageSnapshot();
         } catch (e) {
           console.warn('Gagal menyimpan custom review ke local storage:', e);
         }
@@ -685,7 +667,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
       return updated;
     });
-  }, [refreshStorageSnapshot]);
+  }, []);
 
   // Add New Hidden Gem (Community Contribution)
   const addHiddenGem = useCallback(

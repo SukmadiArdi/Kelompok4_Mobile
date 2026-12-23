@@ -9,6 +9,7 @@ export type NotificationTargetType =
   | 'experience'
   | 'gem'
   | 'product'
+  | 'order'
   | 'announcement'
   | 'todos'
   | 'notifications'

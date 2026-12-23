@@ -1,10 +1,11 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { View, Text, StyleSheet, Image, Pressable } from 'react-native';
 import { Feather, Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { Experience } from '../../types';
-import { Colors } from '../../constants/Theme';
+import { useAppTheme, ThemePalette } from '../../hooks/useAppTheme';
 import { RatingStars } from '../common/RatingStars';
+import { getRemoteImageSource } from '../../utils/imageSource';
 
 interface ExperienceCardProps {
   experience: Experience;
@@ -17,11 +18,13 @@ const FALLBACK_EXP_IMAGE =
 const FALLBACK_GUIDE_AVATAR =
   'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=200&auto=format&fit=crop&q=80';
 
-export const ExperienceCard: React.FC<ExperienceCardProps> = ({
+const ExperienceCardComponent: React.FC<ExperienceCardProps> = ({
   experience,
   onBookPress,
   horizontal = false,
 }) => {
+  const { colors: Colors } = useAppTheme();
+  const styles = useMemo(() => createStyles(Colors), [Colors]);
   const [imageError, setImageError] = React.useState(false);
 
   const formatPrice = (price?: number) => {
@@ -57,7 +60,7 @@ export const ExperienceCard: React.FC<ExperienceCardProps> = ({
         ]}>
         <View style={styles.horizontalImageContainer}>
           <Image
-            source={{ uri: displayImage }}
+            source={getRemoteImageSource(displayImage)}
             style={styles.horizontalImage}
             onError={() => setImageError(true)}
           />
@@ -107,7 +110,7 @@ export const ExperienceCard: React.FC<ExperienceCardProps> = ({
       style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}>
       <View style={styles.imageContainer}>
         <Image
-          source={{ uri: displayImage }}
+          source={getRemoteImageSource(displayImage)}
           style={styles.image}
           onError={() => setImageError(true)}
         />
@@ -140,7 +143,9 @@ export const ExperienceCard: React.FC<ExperienceCardProps> = ({
             <Image source={{ uri: guideAvatar }} style={styles.guideAvatar} />
             <View style={styles.guideInfo}>
               <View style={styles.guideNameRow}>
-                <Text style={styles.guideName}>{guideName}</Text>
+                <Text style={styles.guideName} numberOfLines={1}>
+                  {guideName}
+                </Text>
                 {experience.guide.verified && (
                   <MaterialCommunityIcons name="check-decagram" size={14} color={Colors.ocean} />
                 )}
@@ -183,7 +188,7 @@ export const ExperienceCard: React.FC<ExperienceCardProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: ThemePalette) => StyleSheet.create({
   card: {
     backgroundColor: Colors.surface,
     borderRadius: 18,
@@ -251,6 +256,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 8,
     marginBottom: 8,
   },
   locationRow: {
@@ -258,11 +264,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 4,
     flex: 1,
+    minWidth: 0,
   },
   locationText: {
     fontSize: 12,
     color: Colors.textSecondary,
     fontWeight: '500',
+    flex: 1,
   },
   title: {
     fontSize: 16,
@@ -297,6 +305,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '700',
     color: Colors.text,
+    flexShrink: 1,
   },
   guideBadge: {
     fontSize: 11,
@@ -362,6 +371,8 @@ const styles = StyleSheet.create({
     width: '100%',
     height: 140,
     position: 'relative',
+    overflow: 'hidden',
+    backgroundColor: Colors.surfaceSubtle,
   },
   horizontalImage: {
     width: '100%',
@@ -409,5 +420,8 @@ const styles = StyleSheet.create({
     color: Colors.primary,
   },
 });
+
+export const ExperienceCard = React.memo(ExperienceCardComponent);
+ExperienceCard.displayName = 'ExperienceCard';
 
 export default ExperienceCard;

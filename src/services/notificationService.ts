@@ -6,9 +6,14 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { User } from '../types';
 import { getNotificationsModule } from '../utils/safeNotifications';
+import {
+  configureForegroundNotificationHandler,
+  ensureAndroidNotificationChannel,
+  triggerLocalNotification as triggerLocalNotif,
+} from './pushNotificationService';
 
 // =========================================================================
-// [WEEK 11 - TASK 01: PUSH NOTIFICATION & DEVICE REGISTRATION]
+// [MODUL 6: REGISTRASI PERANGKAT & PENDAFTARAN TOKEN PUSH LOKALTRIP]
 // =========================================================================
 
 export interface DeviceRegistrationData {
@@ -34,65 +39,33 @@ export interface NotificationPermissionState {
 const STORAGE_KEYS = {
   PUSH_TOKEN: '@lokaltrip_push_token',
   DEVICE_REGISTRATION: '@lokaltrip_device_registration',
-  REGISTRATION_HISTORY: '@lokaltrip_device_history',
 };
 
-// =========================================================================
-// 1. FOREGROUND NOTIFICATION HANDLER CONFIGURATION
-// =========================================================================
-// Mengatur perilaku notifikasi saat aplikasi berada di Foreground (terbuka aktif)
-let handlerConfigured = false;
-async function ensureForegroundNotificationHandler(): Promise<void> {
-  if (handlerConfigured) return;
-  const Notifications = await getNotificationsModule();
-  if (!Notifications) return;
-  try {
-    Notifications.setNotificationHandler({
-      handleNotification: async () => ({
-        shouldShowBanner: true,
-        shouldShowList: true,
-        shouldPlaySound: true,
-        shouldSetBadge: true,
-      }),
-    });
-    handlerConfigured = true;
-  } catch (err) {
-    console.warn('[NotificationService] Gagal mengatur notification handler:', err);
-  }
+export function isPhysicalDevice(): boolean {
+  return Platform.OS !== 'web' && Device.isDevice;
+}
+
+export function getExpoProjectId(): string | undefined {
+  return (
+    Constants?.expoConfig?.extra?.eas?.projectId ??
+    Constants?.easConfig?.projectId
+  );
 }
 
 /**
- * Konfigurasi Channel Notifikasi Android (Wajib untuk Android 8.0+)
+ * Konfigurasi Saluran Pemberitahuan Android (Android 8.0+ / API 26+)
  */
 export async function setupAndroidNotificationChannel(): Promise<void> {
-  await ensureForegroundNotificationHandler();
-  if (Platform.OS === 'android') {
-    const Notifications = await getNotificationsModule();
-    if (!Notifications) return;
-    try {
-      await Notifications.setNotificationChannelAsync('default', {
-        name: 'PresidentKu & LokalTrip Notifications',
-        description: 'Saluran notifikasi pengumuman, booking, dan rekomendasi budaya',
-        importance: Notifications.AndroidImportance.MAX,
-        vibrationPattern: [0, 250, 250, 250],
-        lightColor: '#FF6B00',
-        enableLights: true,
-        enableVibrate: true,
-        showBadge: true,
-      });
-    } catch (err) {
-      console.warn('[NotificationService] Gagal setup Android notification channel:', err);
-    }
-  }
+  configureForegroundNotificationHandler();
+  await ensureAndroidNotificationChannel();
 }
 
 /**
- * 2. PERMISSION HANDLING
- * Memeriksa izin notifikasi saat ini dari sistem operasi.
+ * Memeriksa status izin notifikasi sistem operasi saat ini.
  */
 export async function checkNotificationPermission(): Promise<NotificationPermissionState> {
   const Notifications = await getNotificationsModule();
-  if (!Notifications) {
+  if (!Notifications || Platform.OS === 'web') {
     return {
       status: 'undetermined' as Notifications.PermissionStatus,
       granted: false,
@@ -100,7 +73,7 @@ export async function checkNotificationPermission(): Promise<NotificationPermiss
     };
   }
   try {
-    await ensureForegroundNotificationHandler();
+    configureForegroundNotificationHandler();
     const settings = await Notifications.getPermissionsAsync();
     return {
       status: settings.status,
@@ -118,12 +91,11 @@ export async function checkNotificationPermission(): Promise<NotificationPermiss
 }
 
 /**
- * 2. PERMISSION HANDLING
- * Meminta izin notifikasi runtime kepada pengguna (Runtime Permission).
+ * Meminta izin notifikasi runtime kepada pengguna (Android 13+ & iOS).
  */
 export async function requestNotificationPermission(): Promise<NotificationPermissionState> {
   const Notifications = await getNotificationsModule();
-  if (!Notifications) {
+  if (!Notifications || Platform.OS === 'web') {
     return {
       status: 'denied' as Notifications.PermissionStatus,
       granted: false,
@@ -156,74 +128,58 @@ export async function requestNotificationPermission(): Promise<NotificationPermi
 }
 
 /**
- * 3 & 4. PUSH TOKEN RETRIEVAL
- * Mendapatkan token unik perangkat dari Expo Push Service (ExponentPushToken).
+ * Mengambil ExponentPushToken unik perangkat mengikuti 4 langkah Modul 6:
+ * 1. Validasi perangkat fisik (Device.isDevice)
+ * 2. Setup Saluran Pemberitahuan Android (AndroidImportance.MAX)
+ * 3. Memeriksa / meminta izin notifikasi
+ * 4. Mengambil token dengan `Notifications.getExpoPushTokenAsync({ projectId })`
  */
 export async function getExpoPushToken(): Promise<string> {
+  // 1. Validasi Perangkat Fisik
+  if (!isPhysicalDevice()) {
+    throw new Error(
+      'Push Notification jarak jauh memerlukan perangkat fisik (Android/iOS). Emulator/Simulator atau Web tidak memiliki ExponentPushToken asli.'
+    );
+  }
+
+  // 2. Setup Android Notification Channel (Wajib Android 8.0+)
   await setupAndroidNotificationChannel();
 
-  // Pastikan izin telah diberikan sebelum meminta token
+  // 3. Cek & Minta Izin OS
   const perm = await checkNotificationPermission();
   if (!perm.granted) {
     const req = await requestNotificationPermission();
     if (!req.granted) {
-      throw new Error('Izin notifikasi tidak diberikan oleh pengguna.');
+      throw new Error('Izin notifikasi ditolak oleh pengguna. Aktifkan izin notifikasi di pengaturan perangkat.');
     }
   }
 
-  // Identifikasi Project ID dari EAS / Expo Constants
-  const projectId =
-    Constants?.expoConfig?.extra?.eas?.projectId ??
-    Constants?.easConfig?.projectId ??
-    'kelompok4-mobile-lokaltrip';
+  // 4. Ekstrak EAS projectId dari app.json via expo-constants
+  const projectId = getExpoProjectId();
+  if (!projectId) {
+    throw new Error('EAS projectId tidak ditemukan di app.json (extra.eas.projectId).');
+  }
+
+  const Notifications = await getNotificationsModule();
+  if (!Notifications) {
+    throw new Error('Modul native expo-notifications tidak tersedia pada runtime ini.');
+  }
 
   try {
-    const Notifications = await getNotificationsModule();
-    // Pada perangkat fisik dan dev build resmi
-    if (Device.isDevice && Notifications) {
-      const tokenResult = await Notifications.getExpoPushTokenAsync({
-        projectId,
-      });
-      const token = tokenResult.data;
-      console.log('--- Task 01: Expo Push Token Berhasil Didapatkan ---');
-      console.log(token);
-      return token;
-    } else {
-      // Simulator / Emulator Handling:
-      // Expo Push Service membutuhkan perangkat fisik untuk APNs/FCM live delivery,
-      // namun kita sediakan deterministik token perangkat simulator agar flow registrasi
-      // tetap dapat diuji coba secara lengkap tanpa gagal runtime.
-      console.log('[NotificationService] Aplikasi berjalan di Simulator/Emulator.');
-      if (Notifications) {
-        try {
-          const tokenResult = await Notifications.getExpoPushTokenAsync({
-            projectId,
-          });
-          if (tokenResult?.data) {
-            console.log('Expo Push Token (Simulator):', tokenResult.data);
-            return tokenResult.data;
-          }
-        } catch {
-          // Fallback simulator token
-        }
-      }
-
-      const simToken = `ExponentPushToken[Simulated_${Platform.OS}_${Device.modelName || 'Device'}_${Date.now().toString(36)}]`;
-      console.log('Expo Push Token (Simulated Token):', simToken);
-      return simToken;
-    }
+    const tokenResult = await Notifications.getExpoPushTokenAsync({ projectId });
+    const token = tokenResult.data;
+    console.log('[NotificationService] ExponentPushToken berhasil diperoleh:', token);
+    return token;
   } catch (error: any) {
-    console.warn('[NotificationService] Warning saat getExpoPushTokenAsync:', error?.message);
-    // Fallback token agar pengerjaan Task 01 tidak mandek karena masalah jaringan EAS
-    const fallbackToken = `ExponentPushToken[Offline_${Platform.OS}_${Date.now().toString(36)}]`;
-    console.log('Expo Push Token (Fallback Token):', fallbackToken);
-    return fallbackToken;
+    const detail = error?.message || 'Gagal menghubungi Expo Push Service.';
+    throw new Error(
+      `Gagal mengambil ExponentPushToken: ${detail}. Pastikan koneksi internet aktif dan kredensial FCM/EAS telah dikonfigurasi.`
+    );
   }
 }
 
 /**
- * 5. TOKEN REGISTRATION KE BACKEND / SERVER
- * Mengirim dan menyimpan token & data identitas perangkat ke server (Supabase & Local Persistence).
+ * Menyimpan token & metadata perangkat ke AsyncStorage dan Supabase (`user_devices`).
  */
 export async function registerDeviceToServer(
   token: string,
@@ -233,7 +189,7 @@ export async function registerDeviceToServer(
   const deviceName = Device.deviceName || `${Device.brand || 'Device'} ${Device.modelName || Platform.OS}`;
   const modelName = Device.modelName || 'Generic';
   const osVersion = Device.osVersion || `${Platform.OS}`;
-  const platform = (Platform.OS as any) || 'unknown';
+  const platform = (Platform.OS as 'android' | 'ios' | 'web' | 'unknown') || 'unknown';
   const now = new Date().toISOString();
 
   const registrationData: DeviceRegistrationData = {
@@ -250,7 +206,6 @@ export async function registerDeviceToServer(
     syncedWithServer: false,
   };
 
-  // 1. Simpan ke Local Storage untuk persistensi offline
   try {
     await AsyncStorage.setItem(STORAGE_KEYS.PUSH_TOKEN, token);
     await AsyncStorage.setItem(
@@ -261,63 +216,53 @@ export async function registerDeviceToServer(
     console.warn('[NotificationService] Gagal menyimpan ke AsyncStorage:', err);
   }
 
-  // 2. Simpan ke Backend Server (Supabase `user_devices` table)
   let serverSyncSuccess = false;
   if (isSupabaseConfigured()) {
     try {
-      const { error } = await supabase.from('user_devices').upsert(
-        {
-          id: deviceId,
-          user_id: user?.id || null,
-          push_token: token,
-          device_name: deviceName,
-          platform: Platform.OS,
-          model_name: modelName,
-          os_version: osVersion,
-          is_active: true,
-          registered_at: now,
-          updated_at: now,
-        },
-        { onConflict: 'push_token' }
-      );
-
-      if (!error) {
-        serverSyncSuccess = true;
-        registrationData.syncedWithServer = true;
-        await AsyncStorage.setItem(
-          STORAGE_KEYS.DEVICE_REGISTRATION,
-          JSON.stringify(registrationData)
+      const { data: sessionData } = await supabase.auth.getSession();
+      const authUserId = sessionData.session?.user?.id;
+      if (authUserId) {
+        const { error } = await supabase.from('user_devices').upsert(
+          {
+            id: deviceId,
+            user_id: authUserId,
+            push_token: token,
+            device_name: deviceName,
+            platform: Platform.OS,
+            model_name: modelName,
+            os_version: osVersion,
+            is_active: true,
+            registered_at: now,
+            updated_at: now,
+          },
+          { onConflict: 'push_token' }
         );
-        console.log('[NotificationService] Perangkat & Token BERHASIL tersimpan di Supabase Server!');
-      } else {
-        console.warn('[NotificationService] Gagal sync ke tabel user_devices Supabase:', error.message);
+
+        if (!error) {
+          serverSyncSuccess = true;
+          registrationData.syncedWithServer = true;
+          await AsyncStorage.setItem(
+            STORAGE_KEYS.DEVICE_REGISTRATION,
+            JSON.stringify(registrationData)
+          );
+        } else {
+          console.warn('[NotificationService] Gagal sync ke tabel user_devices Supabase:', error.message);
+        }
       }
     } catch (err) {
       console.warn('[NotificationService] Exception saat simpan ke Supabase:', err);
     }
   }
 
-  // Log hasil registrasi (sesuai spesifikasi slide Week 11 Task 01)
-  console.log('========================================================');
-  console.log('✅ TASK 01: DEVICE REGISTRATION COMPLETED');
-  console.log('📱 Device Name :', deviceName);
-  console.log('🔑 Push Token  :', token);
-  console.log('👤 User Linked :', user ? `${user.name} (${user.email})` : 'Tamu (Guest Device)');
-  console.log('☁️ Server Sync :', serverSyncSuccess ? 'Tersimpan di Cloud Database' : 'Tersimpan di Local Cache');
-  console.log('========================================================');
-
   return {
     success: true,
     data: registrationData,
     message: serverSyncSuccess
-      ? 'Perangkat PresidentKu berhasil terdaftar dan token tersimpan di server Supabase.'
-      : 'Perangkat berhasil terdaftar di aplikasi dan tersimpan di penyimpanan lokal.',
+      ? 'Perangkat LokalTrip berhasil terdaftar dan ExponentPushToken tersimpan di Supabase.'
+      : 'Perangkat LokalTrip berhasil terdaftar dan ExponentPushToken tersimpan di penyimpanan lokal.',
   };
 }
 
-/**
- * Mengambil data registrasi perangkat yang tersimpan
- */
 export async function getCachedDeviceRegistration(): Promise<DeviceRegistrationData | null> {
   try {
     const raw = await AsyncStorage.getItem(STORAGE_KEYS.DEVICE_REGISTRATION);
@@ -328,9 +273,6 @@ export async function getCachedDeviceRegistration(): Promise<DeviceRegistrationD
   }
 }
 
-/**
- * Mengambil push token yang tersimpan di cache
- */
 export async function getCachedPushToken(): Promise<string | null> {
   try {
     return await AsyncStorage.getItem(STORAGE_KEYS.PUSH_TOKEN);
@@ -339,9 +281,6 @@ export async function getCachedPushToken(): Promise<string | null> {
   }
 }
 
-/**
- * Menghapus data registrasi perangkat (reset)
- */
 export async function clearDeviceRegistration(): Promise<void> {
   try {
     await AsyncStorage.removeItem(STORAGE_KEYS.PUSH_TOKEN);
@@ -351,37 +290,8 @@ export async function clearDeviceRegistration(): Promise<void> {
   }
 }
 
-// =========================================================================
-// HELPER FOR TEAMMATES (TASK 02 & TASK 03 INTERFACE)
-// =========================================================================
+export const triggerLocalNotification = triggerLocalNotif;
 
-/**
- * Fungsi pembantu untuk Rekan Tim (Task 02: Send Push Notification):
- * Mengirim notifikasi lokal langsung di perangkat atau via Expo Push API.
- */
-export async function triggerLocalNotification(
-  title: string,
-  body: string,
-  data?: Record<string, any>
-): Promise<string> {
-  const Notifications = await getNotificationsModule();
-  if (!Notifications) {
-    throw new Error('Modul notifikasi native tidak tersedia pada runtime ini.');
-  }
-  return await Notifications.scheduleNotificationAsync({
-    content: {
-      title,
-      body,
-      data: data || {},
-      sound: true,
-    },
-    trigger: null, // Tampilkan langsung seketika
-  });
-}
-
-/**
- * Listener pembantu untuk Rekan Tim (Task 03: Handle Notification Response):
- */
 export function addNotificationResponseListener(
   callback: (response: Notifications.NotificationResponse) => void
 ): Notifications.EventSubscription {

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   View,
   Text,
@@ -9,8 +9,8 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons, Feather } from '@expo/vector-icons';
-import { router } from 'expo-router';
-import { Colors } from '@/src/constants/Theme';
+import { router, useScrollToTop } from 'expo-router';
+import { useAppTheme, ThemePalette } from '@/src/hooks/useAppTheme';
 import { useApp } from '@/src/context/AppContext';
 import { useTabBarBottomOffset } from '@/src/components/navigation/CustomTabBar';
 import { Header } from '@/src/components/common/Header';
@@ -94,6 +94,8 @@ function sortProducts(items: ArtisanProduct[], sortBy: ProductSortOption): Artis
 }
 
 export default function StoreScreen() {
+  const { colors: Colors } = useAppTheme();
+  const styles = useMemo(() => createStyles(Colors), [Colors]);
   const {
     products,
     cartCount,
@@ -113,6 +115,8 @@ export default function StoreScreen() {
   const [tempSortBy, setTempSortBy] = useState<ProductSortOption>('popular');
 
   const tabBarOffset = useTabBarBottomOffset();
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  useScrollToTop(scrollRef);
 
   useEffect(() => {
     if (!products || products.length === 0) {
@@ -177,6 +181,7 @@ export default function StoreScreen() {
       <Header />
 
       <ScrollView
+        ref={scrollRef}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
@@ -357,7 +362,7 @@ export default function StoreScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: ThemePalette) => StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: Colors.background,

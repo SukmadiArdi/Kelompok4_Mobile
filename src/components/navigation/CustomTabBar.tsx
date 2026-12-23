@@ -10,6 +10,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
 import type { BottomTabBarProps } from 'expo-router/tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColorScheme } from '@/components/useColorScheme';
@@ -37,8 +38,8 @@ interface TabIconConfig {
 }
 
 const TAB_ICONS: Record<string, TabIconConfig> = {
-  index: { active: 'compass', inactive: 'compass-outline', size: 22 },
-  experiences: { active: 'calendar', inactive: 'calendar-outline', size: 20 },
+  index: { active: 'home', inactive: 'home-outline', size: 21 },
+  experiences: { active: 'ticket', inactive: 'ticket-outline', size: 21 },
   map: { active: 'map', inactive: 'map-outline', size: 21 },
   store: { active: 'bag-handle', inactive: 'bag-handle-outline', size: 20 },
   profile: { active: 'person', inactive: 'person-outline', size: 20 },
@@ -46,13 +47,25 @@ const TAB_ICONS: Record<string, TabIconConfig> = {
 };
 
 const INDICATOR_INSET_X = 6;
-const INDICATOR_INSET_Y = 5;
+const INDICATOR_INSET_Y = 6;
+
+function triggerTabHaptic(): void {
+  if (Platform.OS === 'web') return;
+  try {
+    void Haptics.selectionAsync().catch(() => {
+      // Abaikan jika modul native belum terpasang di dev build lama
+    });
+  } catch {
+    // Abaikan secara aman
+  }
+}
 
 function TabItem({
   routeName,
   label,
   focused,
   badgeCount,
+  showDot,
   activeColor,
   inactiveColor,
   badgeBorderColor,
@@ -66,6 +79,7 @@ function TabItem({
   label: string;
   focused: boolean;
   badgeCount: number;
+  showDot: boolean;
   activeColor: string;
   inactiveColor: string;
   badgeBorderColor: string;
@@ -95,12 +109,7 @@ function TabItem({
 
   const iconScale = focusAnim.interpolate({
     inputRange: [0, 1],
-    outputRange: [1, 1.08],
-  });
-
-  const iconTranslateY = focusAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0, -1],
+    outputRange: [1, 1.06],
   });
 
   const handlePressIn = () => {
@@ -115,8 +124,8 @@ function TabItem({
   const handlePressOut = () => {
     Animated.spring(pressAnim, {
       toValue: 1,
-      friction: 7,
-      tension: 180,
+      friction: 6,
+      tension: 160,
       useNativeDriver: true,
     }).start();
   };
@@ -141,10 +150,7 @@ function TabItem({
           style={[
             styles.iconWrapper,
             {
-              transform: [
-                { translateY: iconTranslateY },
-                { scale: iconScale },
-              ],
+              transform: [{ scale: iconScale }],
             },
           ]}>
           <Ionicons
@@ -152,7 +158,7 @@ function TabItem({
             size={iconConfig.size}
             color={focused ? activeColor : inactiveColor}
           />
-          {badgeCount > 0 && (
+          {badgeCount > 0 ? (
             <View
               style={[
                 styles.badge,
@@ -161,15 +167,25 @@ function TabItem({
                   borderColor: badgeBorderColor,
                 },
               ]}>
-              <Text style={styles.badgeText}>
+              <Text style={styles.badgeText} maxFontSizeMultiplier={1.1}>
                 {badgeCount > 9 ? '9+' : badgeCount}
               </Text>
             </View>
-          )}
+          ) : showDot ? (
+            <View
+              style={[
+                styles.dotBadge,
+                {
+                  backgroundColor: badgeBgColor,
+                  borderColor: badgeBorderColor,
+                },
+              ]}
+            />
+          ) : null}
         </Animated.View>
         <Text
           numberOfLines={1}
-          allowFontScaling={false}
+          maxFontSizeMultiplier={1.2}
           style={[
             styles.label,
             {
@@ -192,12 +208,20 @@ export function CustomTabBar({
   insets,
 }: BottomTabBarProps) {
   const systemScheme = useColorScheme();
-  const { userPreferences, cartCount } = useApp();
+  const { userPreferences, cartCount, bookings } = useApp();
   const darkMode = isDarkTheme(userPreferences.theme, systemScheme);
   const themeColors = getThemeColors(userPreferences.theme, systemScheme);
 
   const [barWidth, setBarWidth] = useState(0);
   const [keyboardVisible, setKeyboardVisible] = useState(false);
+
+  const hasActiveBookings = useMemo(
+    () =>
+      bookings.some(
+        (b) => b.status === 'Dikonfirmasi' || b.status === 'Menunggu'
+      ),
+    [bookings]
+  );
 
   const visibleRoutes = useMemo(
     () =>
@@ -299,14 +323,7 @@ export function CustomTabBar({
                   transform: [{ translateX }],
                 },
               ]}>
-              <View style={[styles.indicatorPill, { backgroundColor: pillBg }]}>
-                <View
-                  style={[
-                    styles.indicatorAccent,
-                    { backgroundColor: themeColors.primary },
-                  ]}
-                />
-              </View>
+              <View style={[styles.indicatorPill, { backgroundColor: pillBg }]} />
             </Animated.View>
           )}
 
@@ -326,6 +343,7 @@ export function CustomTabBar({
                 target: route.key,
                 canPreventDefault: true,
               });
+              triggerTabHaptic();
               if (!focused && !event.defaultPrevented) {
                 navigateToTab(route.key);
               }
@@ -345,8 +363,9 @@ export function CustomTabBar({
                 label={label}
                 focused={focused}
                 badgeCount={route.name === 'store' ? cartCount : 0}
+                showDot={route.name === 'profile' && hasActiveBookings}
                 activeColor={themeColors.primary}
-                inactiveColor={themeColors.textMuted}
+                inactiveColor={themeColors.textSecondary}
                 badgeBgColor={themeColors.primary}
                 badgeBorderColor={focused ? pillBg : themeColors.surface}
                 accessibilityLabel={options?.tabBarAccessibilityLabel ?? label}
@@ -398,15 +417,6 @@ const styles = StyleSheet.create({
   indicatorPill: {
     flex: 1,
     borderRadius: 20,
-    alignItems: 'center',
-    overflow: 'hidden',
-  },
-  indicatorAccent: {
-    width: 20,
-    height: 2.5,
-    borderRadius: 2,
-    marginTop: 4,
-    opacity: 0.9,
   },
   tabButton: {
     flex: 1,
@@ -418,7 +428,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 3,
-    paddingTop: 4,
   },
   iconWrapper: {
     position: 'relative',
@@ -437,6 +446,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
     alignItems: 'center',
     justifyContent: 'center',
+    borderWidth: 1.5,
+  },
+  dotBadge: {
+    position: 'absolute',
+    top: 0,
+    right: 1,
+    width: 9,
+    height: 9,
+    borderRadius: 4.5,
     borderWidth: 1.5,
   },
   badgeText: {

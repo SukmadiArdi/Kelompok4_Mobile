@@ -8,19 +8,19 @@ import {
   registerDeviceToServer,
   getCachedDeviceRegistration,
   clearDeviceRegistration,
+  isPhysicalDevice,
+  getExpoProjectId,
   DeviceRegistrationData,
   NotificationPermissionState,
 } from '../services/notificationService';
-
-// =========================================================================
-// [WEEK 11 - TASK 01: CUSTOM HOOK USE_PUSH_NOTIFICATION]
-// =========================================================================
 
 export interface UsePushNotificationReturn {
   pushToken: string | null;
   permission: NotificationPermissionState | null;
   isRegistered: boolean;
   isLoading: boolean;
+  isPhysical: boolean;
+  projectId: string | undefined;
   error: string | null;
   deviceInfo: DeviceRegistrationData | null;
   requestPermissionAndRegister: () => Promise<DeviceRegistrationData | null>;
@@ -38,22 +38,19 @@ export function usePushNotification(): UsePushNotificationReturn {
   const [deviceInfo, setDeviceInfo] = useState<DeviceRegistrationData | null>(null);
 
   const isMountedRef = useRef<boolean>(true);
+  const isPhysical = isPhysicalDevice();
+  const projectId = getExpoProjectId();
 
-  /**
-   * Muat status izin & registrasi saat hook pertama kali dipasang
-   */
   const refreshStatus = useCallback(async () => {
     try {
       setIsLoading(true);
       setError(null);
 
-      // 1. Cek izin notifikasi
       const permState = await checkNotificationPermission();
       if (isMountedRef.current) {
         setPermission(permState);
       }
 
-      // 2. Cek apakah perangkat sudah pernah terdaftar sebelumnya
       const cached = await getCachedDeviceRegistration();
       if (isMountedRef.current) {
         if (cached && cached.pushToken) {
@@ -61,6 +58,8 @@ export function usePushNotification(): UsePushNotificationReturn {
           setDeviceInfo(cached);
           setIsRegistered(true);
         } else {
+          setPushToken(null);
+          setDeviceInfo(null);
           setIsRegistered(false);
         }
       }
@@ -86,15 +85,18 @@ export function usePushNotification(): UsePushNotificationReturn {
   }, [refreshStatus]);
 
   /**
-   * ALUR TASK 01 LENGKAP:
-   * PRESIDENTKU (App) -> REQUEST PERMISSION -> REGISTER DEVICE -> GET PUSH TOKEN -> SEND TOKEN TO SERVER
+   * Alur pendaftaran ExponentPushToken (Modul 6 Bab 3):
+   * 1. Cek perangkat fisik (Device.isDevice)
+   * 2. Setup Saluran Notifikasi Android
+   * 3. Minta izin OS (requestPermissionsAsync)
+   * 4. Ambil ExponentPushToken (getExpoPushTokenAsync)
+   * 5. Simpan ke Local Storage & Supabase user_devices
    */
   const requestPermissionAndRegister = useCallback(async (): Promise<DeviceRegistrationData | null> => {
     setIsLoading(true);
     setError(null);
 
     try {
-      // 1. Request Permission
       const reqPerm = await requestNotificationPermission();
       if (isMountedRef.current) {
         setPermission(reqPerm);
@@ -109,13 +111,11 @@ export function usePushNotification(): UsePushNotificationReturn {
         return null;
       }
 
-      // 2. Get Push Token
       const token = await getExpoPushToken();
       if (isMountedRef.current) {
         setPushToken(token);
       }
 
-      // 3. Register Device & Send Token to Server
       const result = await registerDeviceToServer(token, user);
       if (isMountedRef.current) {
         setDeviceInfo(result.data);
@@ -123,18 +123,18 @@ export function usePushNotification(): UsePushNotificationReturn {
       }
 
       Alert.alert(
-        'Registrasi Berhasil! 🎉',
-        `Perangkat berhasil didaftarkan ke server.\n\nPush Token:\n${token.slice(0, 36)}...`
+        'Token Push Berhasil Diperoleh!',
+        `Perangkat berhasil didaftarkan.\n\nExponentPushToken:\n${token}`
       );
 
       return result.data;
     } catch (err: any) {
-      const errMsg = err?.message || 'Gagal mendaftarkan perangkat untuk notifikasi.';
-      console.error('[usePushNotification] Error registrasi:', err);
+      const errMsg = err?.message || 'Gagal mendaftarkan perangkat untuk push notification.';
+      console.warn('[usePushNotification] Error registrasi:', errMsg);
       if (isMountedRef.current) {
         setError(errMsg);
       }
-      Alert.alert('Registrasi Gagal', errMsg);
+      Alert.alert('Registrasi Token Gagal', errMsg);
       return null;
     } finally {
       if (isMountedRef.current) {
@@ -143,9 +143,6 @@ export function usePushNotification(): UsePushNotificationReturn {
     }
   }, [user]);
 
-  /**
-   * Reset data token registrasi
-   */
   const resetRegistration = useCallback(async () => {
     setIsLoading(true);
     try {
@@ -154,10 +151,11 @@ export function usePushNotification(): UsePushNotificationReturn {
         setPushToken(null);
         setDeviceInfo(null);
         setIsRegistered(false);
+        setError(null);
       }
-      Alert.alert('Direset', 'Data token perangkat telah dibersihkan.');
+      Alert.alert('Direset', 'Data token push perangkat telah dibersihkan.');
     } catch (err: any) {
-      Alert.alert('Gagal', err?.message || 'Gagal mereset data.');
+      Alert.alert('Gagal', err?.message || 'Gagal mereset data token.');
     } finally {
       if (isMountedRef.current) {
         setIsLoading(false);
@@ -170,6 +168,8 @@ export function usePushNotification(): UsePushNotificationReturn {
     permission,
     isRegistered,
     isLoading,
+    isPhysical,
+    projectId,
     error,
     deviceInfo,
     requestPermissionAndRegister,

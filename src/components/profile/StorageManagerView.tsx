@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   View,
   Text,
@@ -10,10 +10,12 @@ import {
   Platform,
 } from 'react-native';
 import { Ionicons, Feather, MaterialCommunityIcons } from '@expo/vector-icons';
-import { Colors } from '@/src/constants/Theme';
+import { useAppTheme, ThemePalette } from '@/src/hooks/useAppTheme';
 import { useApp } from '@/src/context/AppContext';
 
 export const StorageManagerView: React.FC = () => {
+  const { colors: Colors, darkMode } = useAppTheme();
+  const styles = useMemo(() => createStyles(Colors, darkMode), [Colors, darkMode]);
   const {
     cartCount,
     savedGemIds,
@@ -35,6 +37,11 @@ export const StorageManagerView: React.FC = () => {
   const [showTokenSecret, setShowTokenSecret] = useState<boolean>(false);
   const [inputPin, setInputPin] = useState<string>('');
   const [showRawJson, setShowRawJson] = useState<boolean>(false);
+
+  // Muat snapshot storage hanya ketika layar debug StorageManagerView dibuka
+  useEffect(() => {
+    void refreshStorageSnapshot();
+  }, [refreshStorageSnapshot]);
 
   // Handle Save New PIN to Secure Storage
   const handleUpdatePin = async () => {
@@ -369,7 +376,7 @@ export const StorageManagerView: React.FC = () => {
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: ThemePalette, darkMode: boolean) => StyleSheet.create({
   container: {
     paddingHorizontal: 20,
     paddingBottom: 20,
@@ -556,12 +563,12 @@ const styles = StyleSheet.create({
     gap: 6,
     paddingVertical: 10,
     borderRadius: 10,
-    backgroundColor: '#FEE2E2',
+    backgroundColor: Colors.dangerLight,
   },
   actionBtnDangerText: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#DC2626',
+    color: Colors.danger,
   },
   jsonBox: {
     marginTop: 14,
@@ -598,9 +605,9 @@ const styles = StyleSheet.create({
   secureBanner: {
     flexDirection: 'row',
     gap: 10,
-    backgroundColor: '#F0FDF4',
+    backgroundColor: Colors.successLight,
     borderWidth: 1,
-    borderColor: '#BBF7D0',
+    borderColor: darkMode ? '#1F4B3B' : '#BBF7D0',
     borderRadius: 14,
     padding: 12,
     marginBottom: 14,
@@ -611,11 +618,11 @@ const styles = StyleSheet.create({
   bannerTitle: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#15803D',
+    color: darkMode ? Colors.success : '#15803D',
   },
   bannerDesc: {
     fontSize: 11,
-    color: '#166534',
+    color: darkMode ? Colors.textSecondary : '#166534',
     lineHeight: 15,
     marginTop: 3,
   },
@@ -672,7 +679,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: '#DCFCE7',
+    backgroundColor: Colors.successLight,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 6,
@@ -680,7 +687,7 @@ const styles = StyleSheet.create({
   badgeSuccessText: {
     fontSize: 10,
     fontWeight: '700',
-    color: '#15803D',
+    color: darkMode ? Colors.success : '#15803D',
   },
   pinCard: {
     backgroundColor: Colors.surfaceSubtle,
@@ -753,13 +760,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 4,
-    backgroundColor: '#FEF3C7',
+    backgroundColor: Colors.warningLight,
     paddingVertical: 10,
     borderRadius: 10,
   },
   btnWarningText: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#B45309',
+    color: darkMode ? Colors.warning : '#B45309',
   },
 });

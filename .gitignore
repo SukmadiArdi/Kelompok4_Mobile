@@ -12,10 +12,23 @@ web-build/
 /ios/
 /android/
 
-# Environment Variables
+# Environment Variables & Secrets
 .env
 .env.*
 !.env.example
+google-services.json
+GoogleService-Info.plist
+*-firebase-adminsdk-*.json
+*service-account*.json
+*.jks
+*.keystore
+*.p8
+*.p12
+*.key
+*.pem
+*.mobileprovision
+*.heaptimeline
+*.cpuprofile
 /docs/*
 !/docs/LokalTrip-Modul-5-Device-Access.pdf
 !app/docs/

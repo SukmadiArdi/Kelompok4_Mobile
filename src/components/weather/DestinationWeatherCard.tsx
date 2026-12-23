@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -8,7 +8,7 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors } from '@/src/constants/Theme';
+import { useAppTheme, ThemePalette } from '@/src/hooks/useAppTheme';
 import { NusantaraDestinationPoint } from '@/src/types';
 import { useDestinationWeather } from '@/src/hooks/useDestinationWeather';
 import { WeatherLocationSearch } from './WeatherLocationSearch';
@@ -16,6 +16,10 @@ import { WeatherLocationSearch } from './WeatherLocationSearch';
 interface DestinationWeatherCardProps {
   /** Daftar destinasi yang bisa dipilih (opsional, misalnya di halaman Beranda) */
   destinations?: NusantaraDestinationPoint[];
+  /** Lokasi GPS terkini pengguna — otomatis dipakai sebagai default di Beranda jika tersedia */
+  currentLocation?: NusantaraDestinationPoint | null;
+  /** Callback untuk meminta ulang lokasi GPS jika belum tersedia */
+  onRequestCurrentLocation?: () => void;
   /** Koordinat default jika tidak menggunakan daftar pilihan */
   latitude?: number;
   longitude?: number;
@@ -52,13 +56,22 @@ function formatForecastDay(dateStr: string, index: number): string {
 
 export const DestinationWeatherCard: React.FC<DestinationWeatherCardProps> = ({
   destinations,
+  currentLocation = null,
+  onRequestCurrentLocation,
   latitude = -7.7956,
   longitude = 110.3695,
   destinationName = 'Yogyakarta',
   compact = false,
 }) => {
+  const { colors: Colors } = useAppTheme();
+  const styles = useMemo(() => createStyles(Colors), [Colors]);
   const [selectedPlace, setSelectedPlace] = useState<NusantaraDestinationPoint | null>(null);
-  const activeDest = destinations ? selectedPlace ?? destinations[0] : null;
+
+  const isUsingCurrentLocation = !selectedPlace && !!currentLocation;
+  const activeDest =
+    selectedPlace ??
+    currentLocation ??
+    (destinations && destinations.length > 0 ? destinations[0] : null);
 
   const activeLat = activeDest ? activeDest.lat : latitude;
   const activeLng = activeDest ? activeDest.lng : longitude;
@@ -70,6 +83,12 @@ export const DestinationWeatherCard: React.FC<DestinationWeatherCardProps> = ({
     activeName
   );
 
+  const headerTitle = isUsingCurrentLocation
+    ? activeName === 'Lokasi Saya'
+      ? 'Cuaca Lokasi Terkini'
+      : `Cuaca Lokasi Anda • ${activeName}`
+    : `Cuaca Destinasi ${activeName}`;
+
   return (
     <View style={[styles.card, compact && styles.cardCompact]}>
       {/* Header Row */}
@@ -77,9 +96,15 @@ export const DestinationWeatherCard: React.FC<DestinationWeatherCardProps> = ({
         <View style={styles.titleBlock}>
           <View style={styles.apiBadge}>
             <View style={styles.liveDot} />
-            <Text style={styles.apiBadgeText}>EXTERNAL API • OPEN-METEO</Text>
+            <Text style={styles.apiBadgeText}>
+              {isUsingCurrentLocation
+                ? 'GPS LOKASI TERKINI • OPEN-METEO'
+                : 'EXTERNAL API • OPEN-METEO'}
+            </Text>
           </View>
-          <Text style={styles.cardTitle}>Cuaca Destinasi {activeName}</Text>
+          <Text style={styles.cardTitle} numberOfLines={2}>
+            {headerTitle}
+          </Text>
         </View>
 
         <Pressable
@@ -105,8 +130,37 @@ export const DestinationWeatherCard: React.FC<DestinationWeatherCardProps> = ({
           horizontal
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.pillsRow}>
+          {(currentLocation || onRequestCurrentLocation) && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ selected: isUsingCurrentLocation }}
+              onPress={() => {
+                setSelectedPlace(null);
+                if (!currentLocation && onRequestCurrentLocation) {
+                  onRequestCurrentLocation();
+                }
+              }}
+              style={[
+                styles.destPill,
+                styles.destPillWithIcon,
+                isUsingCurrentLocation && styles.destPillActive,
+              ]}>
+              <Ionicons
+                name="navigate"
+                size={11}
+                color={isUsingCurrentLocation ? Colors.ocean : Colors.textSecondary}
+              />
+              <Text
+                style={[
+                  styles.destPillText,
+                  isUsingCurrentLocation && styles.destPillTextActive,
+                ]}>
+                Lokasi Saya
+              </Text>
+            </Pressable>
+          )}
           {destinations.map((dest) => {
-            const isSelected = dest.id === activeDest?.id;
+            const isSelected = !isUsingCurrentLocation && dest.id === activeDest?.id;
             return (
               <Pressable
                 key={dest.id}
@@ -162,30 +216,32 @@ export const DestinationWeatherCard: React.FC<DestinationWeatherCardProps> = ({
                   color={Colors.accent}
                 />
               </View>
-              <View>
+              <View style={{ flexShrink: 1 }}>
                 <Text style={styles.tempValue}>
                   {weather.temperatureC.toFixed(1)}°C
                 </Text>
-                <Text style={styles.weatherLabel}>{weather.weatherLabel}</Text>
+                <Text style={styles.weatherLabel} numberOfLines={2}>
+                  {weather.weatherLabel}
+                </Text>
               </View>
             </View>
 
             <View style={styles.metricsCol}>
               <View style={styles.metricItem}>
                 <Ionicons name="water-outline" size={14} color={Colors.ocean} />
-                <Text style={styles.metricText}>
+                <Text style={styles.metricText} numberOfLines={1}>
                   Lembap {weather.humidityPercent}%
                 </Text>
               </View>
               <View style={styles.metricItem}>
                 <Ionicons name="speedometer-outline" size={14} color={Colors.primary} />
-                <Text style={styles.metricText}>
+                <Text style={styles.metricText} numberOfLines={1}>
                   Angin {weather.windSpeedKmh} km/j
                 </Text>
               </View>
               <View style={styles.metricItem}>
                 <Ionicons name="location-outline" size={14} color={Colors.textSecondary} />
-                <Text style={styles.metricText}>
+                <Text style={styles.metricText} numberOfLines={1}>
                   {weather.elevationM} mdpl ({weather.timezone})
                 </Text>
               </View>
@@ -223,7 +279,7 @@ export const DestinationWeatherCard: React.FC<DestinationWeatherCardProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: ThemePalette) => StyleSheet.create({
   card: {
     marginHorizontal: 20,
     marginBottom: 18,
@@ -250,6 +306,7 @@ const styles = StyleSheet.create({
   },
   titleBlock: {
     flex: 1,
+    paddingRight: 10,
   },
   apiBadge: {
     flexDirection: 'row',
@@ -297,6 +354,11 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surfaceSubtle,
     borderWidth: 1,
     borderColor: Colors.border,
+  },
+  destPillWithIcon: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
   },
   destPillActive: {
     backgroundColor: Colors.oceanLight,
@@ -359,13 +421,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 12,
+    gap: 10,
     marginBottom: 12,
   },
   tempGroup: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
+    flexShrink: 1,
+    minWidth: 0,
   },
   weatherIconCircle: {
     width: 48,
@@ -388,16 +452,20 @@ const styles = StyleSheet.create({
   metricsCol: {
     gap: 4,
     alignItems: 'flex-end',
+    flexShrink: 1,
+    maxWidth: '52%',
   },
   metricItem: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
+    maxWidth: '100%',
   },
   metricText: {
     fontSize: 11,
     color: Colors.textSecondary,
     fontWeight: '500',
+    flexShrink: 1,
   },
   adviceBox: {
     flexDirection: 'row',
