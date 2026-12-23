@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import {
   View,
   Text,
@@ -6,14 +6,17 @@ import {
   Pressable,
   Image,
   Platform,
+  ActivityIndicator,
 } from 'react-native';
 import { Ionicons, Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { HiddenGem } from '../../types';
-import { Colors } from '../../constants/Theme';
+import { useAppTheme, ThemePalette } from '../../hooks/useAppTheme';
 import { MapLeaflet, MapLeafletHandle } from './MapLeaflet';
 import type { LeafletUserLocation } from './leafletHtml';
 import { openDirections, formatCoordinatesDMS } from '../../utils/mapUtils';
+import { getRemoteImageSource } from '../../utils/imageSource';
+import { fetchRoadRoute, RoadRouteResult } from '../../services/routingService';
 
 interface InteractiveMapProps {
   gems: HiddenGem[];
@@ -40,13 +43,67 @@ export const InteractiveMap: React.FC<InteractiveMapProps> = ({
   onTouchStart,
   onTouchEnd,
 }) => {
+  const { colors: Colors, darkMode } = useAppTheme();
+  const styles = useMemo(() => createStyles(Colors, darkMode), [Colors, darkMode]);
   const mapLeafletRef = useRef<MapLeafletHandle | null>(null);
 
   const [tileLayer, setTileLayer] = useState<'streets' | 'satellite'>('streets');
   const [isExpanded, setIsExpanded] = useState<boolean>(false);
+  const [routeData, setRouteData] = useState<RoadRouteResult | null>(null);
+  const [routeLoading, setRouteLoading] = useState<boolean>(false);
+
+  const userLat = userLocation?.latitude ?? null;
+  const userLng = userLocation?.longitude ?? null;
+  const destLat = selectedGem?.mapCoords?.lat ?? null;
+  const destLng = selectedGem?.mapCoords?.lng ?? null;
+
+  // Hitung rute jalan raya & ETA real-time (OSRM gratis) setiap posisi GPS / destinasi berubah
+  useEffect(() => {
+    if (userLat === null || userLng === null || destLat === null || destLng === null) {
+      return;
+    }
+
+    const controller = new AbortController();
+    let active = true;
+
+    Promise.resolve().then(() => {
+      if (active) setRouteLoading(true);
+    });
+
+    fetchRoadRoute(userLat, userLng, destLat, destLng, controller.signal)
+      .then((res) => {
+        if (active) {
+          setRouteData(res);
+          setRouteLoading(false);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setRouteLoading(false);
+        }
+      });
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [userLat, userLng, destLat, destLng]);
+
+  const activeRoute =
+    userLat !== null && userLng !== null && destLat !== null && destLng !== null
+      ? routeData
+      : null;
 
   const handleFitAll = () => {
     mapLeafletRef.current?.fitAll();
+  };
+
+  const handleFitRoute = () => {
+    if (activeRoute) {
+      mapLeafletRef.current?.fitRoute();
+    } else if (onRequestUserLocation) {
+      onRequestUserLocation();
+    }
   };
 
   const handleCenterToUser = () => {
@@ -99,8 +156,10 @@ export const InteractiveMap: React.FC<InteractiveMapProps> = ({
         style={[styles.mapFrame, { height: currentMapHeight }]}
         onTouchStart={onTouchStart}
         onTouchEnd={onTouchEnd}
+        onTouchCancel={onTouchEnd}
         onResponderGrant={onTouchStart}
-        onResponderRelease={onTouchEnd}>
+        onResponderRelease={onTouchEnd}
+        onResponderTerminate={onTouchEnd}>
         <View style={styles.osmContainer}>
           {/* Top Floating Overlay: Count Badge, Recenter Button, & Layer Switcher */}
           <View style={styles.mapTopOverlay}>
@@ -196,6 +255,7 @@ export const InteractiveMap: React.FC<InteractiveMapProps> = ({
             selectedGem={selectedGem}
             onSelectGem={onSelectGem}
             userLocation={userLocation}
+            route={activeRoute}
             nearestGemId={nearestGemId}
             recommendedGemIds={recommendedGemIds}
             distanceMap={distanceMap}
@@ -212,7 +272,7 @@ export const InteractiveMap: React.FC<InteractiveMapProps> = ({
             onPress={() => router.push(`/gem/${selectedGem.id}`)}
             style={styles.previewImageContainer}>
             <Image
-              source={{ uri: selectedGem.image }}
+              source={getRemoteImageSource(selectedGem.image)}
               style={styles.previewImage}
               resizeMode="cover"
             />
@@ -271,8 +331,37 @@ export const InteractiveMap: React.FC<InteractiveMapProps> = ({
               </View>
             )}
 
+            {/* Live Road Route & ETA Strip (OSRM) */}
+            {userLocation && (
+              <Pressable
+                onPress={handleFitRoute}
+                style={styles.routeEtaStrip}>
+                {routeLoading && !activeRoute ? (
+                  <>
+                    <ActivityIndicator size="small" color="#2563EB" />
+                    <Text style={styles.routeEtaText}>Menghitung rute jalan raya...</Text>
+                  </>
+                ) : activeRoute?.isRoadRoute ? (
+                  <>
+                    <Ionicons name="car-outline" size={13} color="#1D4ED8" />
+                    <Text style={styles.routeEtaText} numberOfLines={1}>
+                      {activeRoute.distanceText} • ~{activeRoute.durationText}
+                    </Text>
+                    <Text style={styles.routeFitHint}>Lihat Rute</Text>
+                  </>
+                ) : activeRoute ? (
+                  <>
+                    <Ionicons name="compass-outline" size={13} color="#475569" />
+                    <Text style={styles.routeFallbackText} numberOfLines={1}>
+                      {activeRoute.distanceText} (jarak lurus / antar-pulau)
+                    </Text>
+                  </>
+                ) : null}
+              </Pressable>
+            )}
+
             {/* GPS Coordinates Badge */}
-            <Text style={styles.coordsText}>
+            <Text style={styles.coordsText} numberOfLines={1}>
               🌐 {formatCoordinatesDMS(selectedGem.mapCoords.lat, selectedGem.mapCoords.lng)}
             </Text>
 
@@ -305,7 +394,7 @@ export const InteractiveMap: React.FC<InteractiveMapProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: ThemePalette, darkMode: boolean) => StyleSheet.create({
   container: {
     paddingHorizontal: 20,
     marginBottom: 20,
@@ -361,7 +450,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     borderWidth: 1,
     borderColor: Colors.border,
-    backgroundColor: '#E2E8F0',
+    backgroundColor: Colors.surfaceSubtle,
     position: 'relative',
   },
   osmContainer: {
@@ -376,17 +465,19 @@ const styles = StyleSheet.create({
     right: 10,
     zIndex: 99,
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 6,
   },
   spotCountBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: 'rgba(255, 255, 255, 0.95)',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 16,
+    backgroundColor: darkMode ? 'rgba(30, 41, 59, 0.94)' : 'rgba(255, 255, 255, 0.95)',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 14,
     borderWidth: 1,
     borderColor: Colors.border,
     elevation: 2,
@@ -396,14 +487,15 @@ const styles = StyleSheet.create({
     shadowRadius: 2,
   },
   spotCountText: {
-    fontSize: 11,
+    fontSize: 10.5,
     fontWeight: '700',
     color: Colors.text,
   },
   rightFloatingActions: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
-    gap: 6,
+    gap: 5,
   },
   userLocBtn: {
     flexDirection: 'row',
@@ -420,9 +512,9 @@ const styles = StyleSheet.create({
     shadowRadius: 3,
   },
   userLocBtnIdle: {
-    backgroundColor: 'rgba(255, 255, 255, 0.95)',
+    backgroundColor: darkMode ? 'rgba(30, 41, 59, 0.94)' : 'rgba(255, 255, 255, 0.95)',
     borderWidth: 1,
-    borderColor: '#93C5FD',
+    borderColor: darkMode ? Colors.border : '#93C5FD',
   },
   userLocBtnText: {
     fontSize: 11,
@@ -430,13 +522,13 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
   },
   userLocBtnTextIdle: {
-    color: '#2563EB',
+    color: darkMode ? Colors.ocean : '#2563EB',
   },
   recenterBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: 'rgba(255, 255, 255, 0.95)',
+    backgroundColor: darkMode ? 'rgba(30, 41, 59, 0.94)' : 'rgba(255, 255, 255, 0.95)',
     paddingHorizontal: 9,
     paddingVertical: 5,
     borderRadius: 8,
@@ -454,12 +546,12 @@ const styles = StyleSheet.create({
     color: Colors.primary,
   },
   recenterBtnPressed: {
-    backgroundColor: '#FEE2E2',
+    backgroundColor: Colors.primaryLight,
     transform: [{ scale: 0.96 }],
   },
   layerSwitcher: {
     flexDirection: 'row',
-    backgroundColor: 'rgba(255, 255, 255, 0.95)',
+    backgroundColor: darkMode ? 'rgba(30, 41, 59, 0.94)' : 'rgba(255, 255, 255, 0.95)',
     borderRadius: 8,
     padding: 2,
     borderWidth: 1,
@@ -493,6 +585,7 @@ const styles = StyleSheet.create({
   // Preview Card
   previewCard: {
     flexDirection: 'row',
+    alignItems: 'flex-start',
     backgroundColor: Colors.surface,
     borderRadius: 18,
     padding: 12,
@@ -500,13 +593,14 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: Colors.border,
     elevation: 3,
-    gap: 12,
+    gap: 10,
   },
   previewImageContainer: {
-    width: 95,
-    height: 105,
+    width: 84,
+    height: 102,
     borderRadius: 12,
     overflow: 'hidden',
+    backgroundColor: Colors.surfaceSubtle,
   },
   previewImage: {
     width: '100%',
@@ -514,19 +608,22 @@ const styles = StyleSheet.create({
   },
   previewContent: {
     flex: 1,
-    justifyContent: 'space-between',
+    minWidth: 0,
+    gap: 4,
   },
   previewHeader: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     justifyContent: 'space-between',
     gap: 6,
   },
   previewBadgeGroup: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: 4,
-    flexShrink: 1,
+    flex: 1,
+    minWidth: 0,
   },
   previewCategory: {
     backgroundColor: Colors.surfaceSubtle,
@@ -535,7 +632,7 @@ const styles = StyleSheet.create({
     borderRadius: 6,
   },
   nearestMiniBadge: {
-    backgroundColor: '#D1FAE5',
+    backgroundColor: Colors.successLight,
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 6,
@@ -543,10 +640,10 @@ const styles = StyleSheet.create({
   nearestMiniBadgeText: {
     fontSize: 9.5,
     fontWeight: '800',
-    color: '#065F46',
+    color: darkMode ? Colors.success : '#065F46',
   },
   recMiniBadge: {
-    backgroundColor: '#FEF3C7',
+    backgroundColor: Colors.warningLight,
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 6,
@@ -554,7 +651,7 @@ const styles = StyleSheet.create({
   recMiniBadgeText: {
     fontSize: 9.5,
     fontWeight: '800',
-    color: '#92400E',
+    color: darkMode ? Colors.warning : '#92400E',
   },
   previewCategoryText: {
     fontSize: 10,
@@ -580,10 +677,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
+    minWidth: 0,
   },
   previewLocationText: {
     fontSize: 11,
     color: Colors.textSecondary,
+    flex: 1,
   },
   coordsText: {
     fontSize: 10,
@@ -598,9 +697,9 @@ const styles = StyleSheet.create({
     marginBottom: 2,
   },
   activityTagPill: {
-    backgroundColor: '#EFF6FF',
+    backgroundColor: Colors.oceanLight,
     borderWidth: 1,
-    borderColor: '#BFDBFE',
+    borderColor: darkMode ? '#1E3A5F' : '#BFDBFE',
     paddingHorizontal: 6,
     paddingVertical: 1.5,
     borderRadius: 6,
@@ -608,12 +707,42 @@ const styles = StyleSheet.create({
   activityTagText: {
     fontSize: 9.5,
     fontWeight: '700',
-    color: '#1D4ED8',
+    color: Colors.ocean,
+  },
+  routeEtaStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: Colors.oceanLight,
+    borderWidth: 1,
+    borderColor: darkMode ? '#1E3A5F' : '#BFDBFE',
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    marginTop: 2,
+  },
+  routeEtaText: {
+    flex: 1,
+    fontSize: 11,
+    fontWeight: '700',
+    color: darkMode ? Colors.ocean : '#1E40AF',
+  },
+  routeFitHint: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: Colors.ocean,
+  },
+  routeFallbackText: {
+    flex: 1,
+    fontSize: 10.5,
+    fontWeight: '600',
+    color: Colors.textSecondary,
   },
   actionButtonsRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
     marginTop: 4,
   },
   directionsBtn: {

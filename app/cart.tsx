@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -13,12 +13,15 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { Ionicons, Feather, MaterialCommunityIcons } from '@expo/vector-icons';
-import { Colors } from '@/src/constants/Theme';
+import { useAppTheme, ThemePalette } from '@/src/hooks/useAppTheme';
 import { useApp } from '@/src/context/AppContext';
 import { Header } from '@/src/components/common/Header';
 import { triggerLocalNotification } from '@/src/services/pushNotificationService';
+import { getRemoteImageSource } from '@/src/utils/imageSource';
 
 export default function CartScreen() {
+  const { colors: Colors } = useAppTheme();
+  const styles = useMemo(() => createStyles(Colors), [Colors]);
   const {
     cart,
     updateCartQuantity,
@@ -99,7 +102,7 @@ export default function CartScreen() {
 
             {cart.map((item) => (
               <View key={item.product.id} style={styles.cartCard}>
-                <Image source={{ uri: item.product.image }} style={styles.productImage} />
+                <Image source={getRemoteImageSource(item.product.image)} style={styles.productImage} />
                 
                 <View style={styles.cardInfo}>
                   <View style={styles.titleRow}>
@@ -314,7 +317,7 @@ export default function CartScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: ThemePalette) => StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: Colors.background,
@@ -457,7 +460,7 @@ const styles = StyleSheet.create({
   },
   courierRowSelected: {
     borderColor: Colors.primary,
-    backgroundColor: '#FFF8F6',
+    backgroundColor: Colors.primaryLight,
   },
   radioCircle: {
     width: 18,

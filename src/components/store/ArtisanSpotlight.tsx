@@ -1,8 +1,8 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { View, Text, StyleSheet, Image, ScrollView } from 'react-native';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { ArtisanProduct } from '../../types';
-import { Colors } from '../../constants/Theme';
+import { useAppTheme, ThemePalette } from '../../hooks/useAppTheme';
 
 interface ArtisanSpotlightProps {
   products: ArtisanProduct[];
@@ -10,6 +10,9 @@ interface ArtisanSpotlightProps {
 }
 
 export const ArtisanSpotlight = React.memo(function ArtisanSpotlight({ products }: ArtisanSpotlightProps) {
+  const { colors: Colors } = useAppTheme();
+  const styles = useMemo(() => createStyles(Colors), [Colors]);
+
   // Extract distinct artisans safely (menghindari crash jika products kosong atau properti artisan null)
   const validProducts = (products || []).filter(
     (p) => Boolean(p && p.artisan && p.artisan.id)
@@ -48,7 +51,9 @@ export const ArtisanSpotlight = React.memo(function ArtisanSpotlight({ products 
               )}
             </View>
 
-            <Text style={styles.artisanName}>{artisan.name}</Text>
+            <Text style={styles.artisanName} numberOfLines={1}>
+              {artisan.name}
+            </Text>
             <Text style={styles.artisanCraft} numberOfLines={1}>
               {artisan.craft}
             </Text>
@@ -76,7 +81,7 @@ export const ArtisanSpotlight = React.memo(function ArtisanSpotlight({ products 
   );
 });
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: ThemePalette) => StyleSheet.create({
   container: {
     marginVertical: 18,
   },
@@ -127,7 +132,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: 0,
     right: 0,
-    backgroundColor: '#FFF',
+    backgroundColor: Colors.surface,
     borderRadius: 10,
   },
   artisanName: {
@@ -149,10 +154,12 @@ const styles = StyleSheet.create({
     gap: 3,
     marginTop: 6,
     marginBottom: 10,
+    maxWidth: '100%',
   },
   locationText: {
     fontSize: 11,
     color: Colors.textSecondary,
+    flexShrink: 1,
   },
   quoteText: {
     fontSize: 11,

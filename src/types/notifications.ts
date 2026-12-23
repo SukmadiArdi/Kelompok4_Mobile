@@ -1,6 +1,5 @@
 /**
- * Definisi Tipe & Interface untuk Push Notification (Task 02)
- * Alur: Backend Server -> Push Provider (Expo) -> Mobile Device -> Receive -> Display
+ * Definisi Tipe & Interface untuk Modul 6 — Push & Local Notification LokalTrip
  */
 
 /**
@@ -37,6 +36,27 @@ export interface ExpoPushTicket {
 }
 
 /**
+ * Jenis pemicu notifikasi terjadwal lokal
+ */
+export type ScheduledTriggerKind = 'time_interval' | 'daily' | 'booking_reminder';
+
+/**
+ * Metadata notifikasi lokal yang telah dijadwalkan (disimpan beserta notificationId
+ * agar dapat dipantau dan dibatalkan satu per satu dengan cancelScheduledNotificationAsync)
+ */
+export interface ScheduledNotificationItem {
+  id: string;
+  title: string;
+  body: string;
+  triggerKind: ScheduledTriggerKind;
+  triggerSummary: string;
+  repeats: boolean;
+  scheduledAt: number;
+  bookingId?: string;
+  data?: Record<string, any>;
+}
+
+/**
  * Struktur data notifikasi yang diterima di perangkat (Client Device)
  */
 export interface ReceivedNotificationItem {
@@ -46,16 +66,12 @@ export interface ReceivedNotificationItem {
   data?: Record<string, any>;
   timestamp: number;
   read: boolean;
-  source: 'expo-push-server' | 'local-simulation';
+  source: 'expo-push-server' | 'local-instant' | 'local-scheduled' | 'local-simulation';
 }
 
 /**
- * Tahapan alur pengiriman push notification sesuai modul tugas:
- * 1. BACKEND SERVER (Mengirim request)
- * 2. PUSH PROVIDER (FCM / Expo memproses)
- * 3. MOBILE DEVICE (Penerima token aktif)
- * 4. RECEIVE NOTIFICATION (Perangkat menangkap pesan)
- * 5. DISPLAY MESSAGE (Pesan tampil di layar)
+ * Tahapan alur pengiriman push notification:
+ * 1. BACKEND SERVER -> 2. PUSH PROVIDER (Expo/FCM/APNs) -> 3. MOBILE DEVICE -> 4. RECEIVE -> 5. DISPLAY
  */
 export type NotificationPipelineStage =
   | 'idle'
@@ -73,4 +89,3 @@ export interface NotificationLogEntry {
   type: 'info' | 'success' | 'warning' | 'error';
   payload?: any;
 }
-

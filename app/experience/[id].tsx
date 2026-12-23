@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   View,
   Text,
@@ -11,14 +11,21 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, router } from 'expo-router';
 import { Ionicons, Feather, MaterialCommunityIcons } from '@expo/vector-icons';
-import { Colors } from '@/src/constants/Theme';
+import { useAppTheme, ThemePalette } from '@/src/hooks/useAppTheme';
 import { useApp } from '@/src/context/AppContext';
 import { RatingStars } from '@/src/components/common/RatingStars';
 import { BookingModal } from '@/src/components/experiences/BookingModal';
+import {
+  getDestinationCrafts,
+  calculateBookingCostBreakdown,
+} from '@/src/utils/destinationCraftCatalog';
+import { getRemoteImageSource } from '@/src/utils/imageSource';
 
 export default function ExperienceDetailScreen() {
+  const { colors: Colors, darkMode } = useAppTheme();
+  const styles = useMemo(() => createStyles(Colors, darkMode), [Colors, darkMode]);
   const { id } = useLocalSearchParams();
-  const { experiences } = useApp();
+  const { experiences, products } = useApp();
   const [showBookingModal, setShowBookingModal] = useState(false);
 
   useEffect(() => {
@@ -44,6 +51,29 @@ export default function ExperienceDetailScreen() {
 
   const experience = experiences.find((e) => e.id === id) || experiences[0];
 
+  const destinationCrafts = useMemo(
+    () => (experience ? getDestinationCrafts(experience, products) : []),
+    [experience, products]
+  );
+
+  const singleGuestEstimate = useMemo(
+    () => (experience ? calculateBookingCostBreakdown(experience, 1, []) : null),
+    [experience]
+  );
+
+  const craftPriceRange = useMemo(() => {
+    if (destinationCrafts.length === 0) return null;
+    const prices = destinationCrafts.map((c) => c.price);
+    return {
+      min: Math.min(...prices),
+      max: Math.max(...prices),
+    };
+  }, [destinationCrafts]);
+
+  if (!experience) {
+    return null;
+  }
+
   const formatPrice = (price: number) => {
     return new Intl.NumberFormat('id-ID', {
       style: 'currency',
@@ -59,7 +89,7 @@ export default function ExperienceDetailScreen() {
         contentContainerStyle={styles.scrollContent}>
         {/* Hero Image Container */}
         <View style={styles.heroContainer}>
-          <Image source={{ uri: experience.image }} style={styles.heroImage} />
+          <Image source={getRemoteImageSource(experience.image)} style={styles.heroImage} />
           
           {/* Top Bar Floating Actions */}
           <View style={styles.topActionRow}>
@@ -182,6 +212,130 @@ export default function ExperienceDetailScreen() {
               </View>
             ))}
           </View>
+
+          {/* Kerajinan Khas di Wisata Ini */}
+          <View style={styles.craftSectionHeaderRow}>
+            <Text style={styles.sectionHeader}>Kerajinan Khas di Wisata Ini</Text>
+            <View style={styles.craftCountPill}>
+              <Text style={styles.craftCountPillText}>
+                {destinationCrafts.length} Kerajinan
+              </Text>
+            </View>
+          </View>
+          <Text style={styles.craftSectionSub}>
+            Temui karya asli pengrajin sekitar {experience.city}, {experience.province}. Anda dapat memilih kerajinan yang ingin dibeli langsung saat booking.
+          </Text>
+          <View style={styles.craftsList}>
+            {destinationCrafts.map((craft) => (
+              <Pressable
+                key={craft.id}
+                onPress={() => {
+                  if (craft.productId) {
+                    router.push(`/product/${craft.productId}` as any);
+                  } else {
+                    setShowBookingModal(true);
+                  }
+                }}
+                style={styles.craftCard}>
+                <Image source={getRemoteImageSource(craft.image)} style={styles.craftImage} />
+                <View style={styles.craftInfo}>
+                  <View style={styles.craftBadgeRow}>
+                    <View style={styles.craftCategoryChip}>
+                      <Text style={styles.craftCategoryText}>{craft.category}</Text>
+                    </View>
+                    {craft.isFromStore && (
+                      <Text style={styles.storeTag}>Tersedia di Toko</Text>
+                    )}
+                  </View>
+                  <Text style={styles.craftName} numberOfLines={2}>
+                    {craft.name}
+                  </Text>
+                  <Text style={styles.craftArtisan} numberOfLines={1}>
+                    {craft.artisanName} • {craft.village}
+                  </Text>
+                  <Text style={styles.craftDesc} numberOfLines={2}>
+                    {craft.description}
+                  </Text>
+                  <View style={styles.craftPriceRow}>
+                    <Text style={styles.craftPrice}>{formatPrice(craft.price)}</Text>
+                    <Text style={styles.craftActionHint}>
+                      {craft.productId ? 'Detail Produk →' : 'Pilih di Booking →'}
+                    </Text>
+                  </View>
+                </View>
+              </Pressable>
+            ))}
+          </View>
+
+          {/* Estimasi Biaya ke Wisata Ini */}
+          {singleGuestEstimate && (
+            <View style={styles.estimateCard}>
+              <View style={styles.estimateHeaderRow}>
+                <Ionicons name="calculator-outline" size={18} color={Colors.primary} />
+                <Text style={styles.estimateTitle}>
+                  Estimasi Biaya ke Wisata Ini (1 Orang)
+                </Text>
+              </View>
+
+              <View style={styles.estimateRow}>
+                <Text style={styles.estimateLabel}>Paket Pengalaman Wisata</Text>
+                <Text style={styles.estimateValue}>
+                  {formatPrice(singleGuestEstimate.experienceSubtotal)}
+                </Text>
+              </View>
+
+              <View style={styles.estimateRow}>
+                <View style={styles.estimateLabelCol}>
+                  <Text style={styles.estimateLabel}>Estimasi Transportasi ke Lokasi</Text>
+                  <Text style={styles.estimateSubLabel}>
+                    {singleGuestEstimate.transportLabel}
+                  </Text>
+                </View>
+                <Text style={styles.estimateValue}>
+                  {formatPrice(singleGuestEstimate.transportEstimate)}
+                </Text>
+              </View>
+
+              <View style={styles.estimateRow}>
+                <View style={styles.estimateLabelCol}>
+                  <Text style={styles.estimateLabel}>Estimasi Retribusi & Konsumsi</Text>
+                  <Text style={styles.estimateSubLabel}>
+                    {singleGuestEstimate.additionalLabel}
+                  </Text>
+                </View>
+                <Text style={styles.estimateValue}>
+                  {formatPrice(singleGuestEstimate.additionalEstimate)}
+                </Text>
+              </View>
+
+              {craftPriceRange && (
+                <View style={styles.estimateRow}>
+                  <View style={styles.estimateLabelCol}>
+                    <Text style={styles.estimateLabel}>Kisaran Harga Kerajinan Lokal</Text>
+                    <Text style={styles.estimateSubLabel}>
+                      Opsional, pilih item kerajinan saat konfirmasi booking
+                    </Text>
+                  </View>
+                  <Text style={styles.estimateValueSecondary}>
+                    {craftPriceRange.min === craftPriceRange.max
+                      ? formatPrice(craftPriceRange.min)
+                      : `${formatPrice(craftPriceRange.min)} - ${formatPrice(craftPriceRange.max)}`}
+                  </Text>
+                </View>
+              )}
+
+              <View style={styles.estimateDivider} />
+              <View style={styles.estimateTotalRow}>
+                <View>
+                  <Text style={styles.estimateTotalLabel}>Estimasi Dasar ke Wisata</Text>
+                  <Text style={styles.estimateSubLabel}>Belum termasuk kerajinan pilihan</Text>
+                </View>
+                <Text style={styles.estimateTotalVal}>
+                  {formatPrice(singleGuestEstimate.tripEstimatedCost)}
+                </Text>
+              </View>
+            </View>
+          )}
         </View>
       </ScrollView>
 
@@ -215,7 +369,7 @@ export default function ExperienceDetailScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: ThemePalette, darkMode: boolean) => StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: Colors.background,
@@ -247,7 +401,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: 'rgba(255, 255, 255, 0.92)',
+    backgroundColor: darkMode ? 'rgba(15, 23, 42, 0.86)' : 'rgba(255, 255, 255, 0.92)',
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#000',
@@ -288,11 +442,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 4,
     flex: 1,
+    paddingRight: 8,
+    minWidth: 0,
   },
   locationText: {
     fontSize: 13,
     color: Colors.textSecondary,
     fontWeight: '500',
+    flex: 1,
   },
   title: {
     fontSize: 22,
@@ -476,6 +633,179 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: Colors.text,
     fontWeight: '500',
+  },
+  craftSectionHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 8,
+  },
+  craftCountPill: {
+    backgroundColor: Colors.primaryLight,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+  },
+  craftCountPillText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: Colors.primary,
+  },
+  craftSectionSub: {
+    fontSize: 12,
+    color: Colors.textSecondary,
+    lineHeight: 18,
+    marginBottom: 12,
+  },
+  craftsList: {
+    gap: 10,
+    marginBottom: 16,
+  },
+  craftCard: {
+    flexDirection: 'row',
+    backgroundColor: Colors.surface,
+    borderRadius: 14,
+    padding: 10,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    gap: 12,
+  },
+  craftImage: {
+    width: 82,
+    height: 96,
+    borderRadius: 10,
+    backgroundColor: Colors.surfaceSubtle,
+  },
+  craftInfo: {
+    flex: 1,
+    justifyContent: 'space-between',
+  },
+  craftBadgeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginBottom: 3,
+  },
+  craftCategoryChip: {
+    backgroundColor: Colors.surfaceSubtle,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  craftCategoryText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: Colors.textSecondary,
+  },
+  storeTag: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: Colors.secondary,
+  },
+  craftName: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: Colors.text,
+    lineHeight: 18,
+  },
+  craftArtisan: {
+    fontSize: 11,
+    color: Colors.textSecondary,
+    marginTop: 2,
+  },
+  craftDesc: {
+    fontSize: 11,
+    color: Colors.textMuted,
+    lineHeight: 15,
+    marginTop: 3,
+  },
+  craftPriceRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 6,
+  },
+  craftPrice: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: Colors.primary,
+  },
+  craftActionHint: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: Colors.secondary,
+  },
+  estimateCard: {
+    backgroundColor: Colors.surface,
+    borderRadius: 16,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    gap: 10,
+    marginTop: 4,
+    marginBottom: 12,
+  },
+  estimateHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 2,
+  },
+  estimateTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: Colors.text,
+  },
+  estimateRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  estimateLabelCol: {
+    flex: 1,
+  },
+  estimateLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: Colors.text,
+  },
+  estimateSubLabel: {
+    fontSize: 11,
+    color: Colors.textSecondary,
+    marginTop: 1,
+    lineHeight: 15,
+  },
+  estimateValue: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: Colors.text,
+  },
+  estimateValueSecondary: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: Colors.secondary,
+    textAlign: 'right',
+  },
+  estimateDivider: {
+    height: 1,
+    backgroundColor: Colors.borderLight,
+    marginVertical: 2,
+  },
+  estimateTotalRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  estimateTotalLabel: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: Colors.text,
+  },
+  estimateTotalVal: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: Colors.primary,
   },
   bottomBar: {
     position: 'absolute',

@@ -13,6 +13,7 @@ import { Ionicons, Feather } from '@expo/vector-icons';
 import { Booking } from '@/src/types';
 import { Colors } from '@/src/constants/Theme';
 import { BrandLogo } from '@/src/components/common/BrandLogo';
+import { getRemoteImageSource } from '@/src/utils/imageSource';
 
 type ThemeColors = typeof Colors;
 type IoniconName = React.ComponentProps<typeof Ionicons>['name'];
@@ -96,11 +97,23 @@ export const ETicketView: React.FC<ETicketViewProps> = ({
   const statusMeta = getBookingStatusMeta(ticket.status, themeColors);
   const barcodeBars = useMemo(() => buildBarcodePattern(ticket.id), [ticket.id]);
   const safeGuests = Math.max(1, ticket.guestsCount || 1);
-  const unitPrice = Math.round(ticket.totalPrice / safeGuests);
+  const breakdown = ticket.costBreakdown;
+  const selectedCrafts = ticket.selectedCrafts || [];
+  const baseExperienceSubtotal = breakdown?.experienceSubtotal ?? ticket.totalPrice;
+  const unitPrice = Math.round(baseExperienceSubtotal / safeGuests);
   const bookingCode = ticket.id.toUpperCase();
 
   const handleShare = async () => {
     try {
+      const craftLines =
+        selectedCrafts.length > 0
+          ? [
+              `Kerajinan Pilihan:`,
+              ...selectedCrafts.map(
+                (c) => `  - ${c.quantity}x ${c.name} (${formatIDR(c.price * c.quantity)})`
+              ),
+            ]
+          : [];
       await Share.share({
         title: `E-Tiket LokalTrip - ${ticket.experienceTitle}`,
         message: [
@@ -112,7 +125,8 @@ export const ETicketView: React.FC<ETicketViewProps> = ({
           `Jadwal: ${ticket.date} • ${ticket.timeSlot}`,
           `Peserta: ${ticket.guestsCount} orang`,
           `Pemandu: ${ticket.guideName}`,
-          `Total: ${formatIDR(ticket.totalPrice)}`,
+          ...craftLines,
+          `Total Estimasi: ${formatIDR(ticket.totalPrice)}`,
         ].join('\n'),
       });
     } catch {
@@ -190,7 +204,7 @@ export const ETicketView: React.FC<ETicketViewProps> = ({
           <View style={[styles.heroBanner, { backgroundColor: themeColors.surfaceSubtle }]}>
             {ticket.experienceImage ? (
               <Image
-                source={{ uri: ticket.experienceImage }}
+                source={getRemoteImageSource(ticket.experienceImage)}
                 style={styles.heroImage}
                 resizeMode="cover"
               />
@@ -391,7 +405,59 @@ export const ETicketView: React.FC<ETicketViewProps> = ({
           </View>
         </View>
 
-        {/* Payment Summary Card */}
+        {/* Selected Local Crafts Card */}
+        {selectedCrafts.length > 0 && (
+          <View
+            style={[
+              styles.summaryCard,
+              {
+                backgroundColor: themeColors.surface,
+                borderColor: themeColors.border,
+              },
+            ]}>
+            <View style={styles.summaryHeader}>
+              <Text style={[styles.summaryTitle, { color: themeColors.text }]}>
+                Kerajinan Khas yang Akan Dibeli
+              </Text>
+              <View style={[styles.paymentChip, { backgroundColor: themeColors.primaryLight }]}>
+                <Text style={[styles.paymentChipText, { color: themeColors.primary }]}>
+                  {selectedCrafts.reduce((s, c) => s + c.quantity, 0)} Item
+                </Text>
+              </View>
+            </View>
+
+            {selectedCrafts.map((craft) => (
+              <View
+                key={craft.id}
+                style={[
+                  styles.craftTicketRow,
+                  {
+                    backgroundColor: themeColors.surfaceSubtle,
+                    borderColor: themeColors.borderLight,
+                  },
+                ]}>
+                <Image source={getRemoteImageSource(craft.image)} style={styles.craftTicketImg} />
+                <View style={{ flex: 1 }}>
+                  <Text
+                    style={[styles.craftTicketName, { color: themeColors.text }]}
+                    numberOfLines={2}>
+                    {craft.name}
+                  </Text>
+                  <Text
+                    style={[styles.craftTicketSub, { color: themeColors.textSecondary }]}
+                    numberOfLines={1}>
+                    {craft.artisanName} • {craft.village}
+                  </Text>
+                  <Text style={[styles.craftTicketPrice, { color: themeColors.primary }]}>
+                    {craft.quantity} × {formatIDR(craft.price)} = {formatIDR(craft.price * craft.quantity)}
+                  </Text>
+                </View>
+              </View>
+            ))}
+          </View>
+        )}
+
+        {/* Payment & Cost Estimation Summary Card */}
         <View
           style={[
             styles.summaryCard,
@@ -402,7 +468,7 @@ export const ETicketView: React.FC<ETicketViewProps> = ({
           ]}>
           <View style={styles.summaryHeader}>
             <Text style={[styles.summaryTitle, { color: themeColors.text }]}>
-              Rincian Pembayaran
+              Rincian Estimasi Biaya
             </Text>
             <View style={[styles.paymentChip, { backgroundColor: statusMeta.bgColor }]}>
               <Text style={[styles.paymentChipText, { color: statusMeta.textColor }]}>
@@ -413,18 +479,61 @@ export const ETicketView: React.FC<ETicketViewProps> = ({
 
           <View style={styles.summaryRow}>
             <Text style={[styles.summaryLabel, { color: themeColors.textSecondary }]}>
-              {ticket.guestsCount} × {formatIDR(unitPrice)}
+              Paket Wisata ({ticket.guestsCount} × {formatIDR(unitPrice)})
             </Text>
             <Text style={[styles.summaryVal, { color: themeColors.text }]}>
-              {formatIDR(ticket.totalPrice)}
+              {formatIDR(baseExperienceSubtotal)}
             </Text>
           </View>
+
+          {breakdown && (
+            <>
+              <View style={styles.summaryRow}>
+                <View style={{ flex: 1, paddingRight: 8 }}>
+                  <Text style={[styles.summaryLabel, { color: themeColors.textSecondary }]}>
+                    Estimasi Transportasi ke Lokasi
+                  </Text>
+                  <Text style={[styles.summarySubHint, { color: themeColors.textMuted }]}>
+                    {breakdown.transportLabel}
+                  </Text>
+                </View>
+                <Text style={[styles.summaryVal, { color: themeColors.text }]}>
+                  {formatIDR(breakdown.transportEstimate)}
+                </Text>
+              </View>
+
+              <View style={styles.summaryRow}>
+                <View style={{ flex: 1, paddingRight: 8 }}>
+                  <Text style={[styles.summaryLabel, { color: themeColors.textSecondary }]}>
+                    Estimasi Retribusi & Konsumsi
+                  </Text>
+                  <Text style={[styles.summarySubHint, { color: themeColors.textMuted }]}>
+                    {breakdown.additionalLabel}
+                  </Text>
+                </View>
+                <Text style={[styles.summaryVal, { color: themeColors.text }]}>
+                  {formatIDR(breakdown.additionalEstimate)}
+                </Text>
+              </View>
+
+              {breakdown.craftsSubtotal > 0 && (
+                <View style={styles.summaryRow}>
+                  <Text style={[styles.summaryLabel, { color: themeColors.textSecondary }]}>
+                    Subtotal Kerajinan Pilihan
+                  </Text>
+                  <Text style={[styles.summaryVal, { color: themeColors.secondary }]}>
+                    {formatIDR(breakdown.craftsSubtotal)}
+                  </Text>
+                </View>
+              )}
+            </>
+          )}
 
           <View style={[styles.summaryDivider, { backgroundColor: themeColors.borderLight }]} />
 
           <View style={styles.summaryRow}>
             <Text style={[styles.summaryTotalLabel, { color: themeColors.text }]}>
-              Total Pembayaran
+              {breakdown ? 'Total Estimasi Keseluruhan' : 'Total Pembayaran'}
             </Text>
             <Text style={[styles.summaryTotalVal, { color: themeColors.primary }]}>
               {formatIDR(ticket.totalPrice)}
@@ -787,6 +896,37 @@ const styles = StyleSheet.create({
   summaryTotalVal: {
     fontSize: 18,
     fontWeight: '800',
+  },
+  summarySubHint: {
+    fontSize: 10,
+    marginTop: 1,
+    lineHeight: 14,
+  },
+  craftTicketRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  craftTicketImg: {
+    width: 52,
+    height: 52,
+    borderRadius: 10,
+  },
+  craftTicketName: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  craftTicketSub: {
+    fontSize: 10,
+    marginTop: 2,
+  },
+  craftTicketPrice: {
+    fontSize: 11,
+    fontWeight: '700',
+    marginTop: 4,
   },
   tipBox: {
     flexDirection: 'row',

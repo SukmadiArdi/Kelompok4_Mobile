@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -8,8 +8,9 @@ import {
   Pressable,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useScrollToTop } from 'expo-router';
 import { Feather, Ionicons } from '@expo/vector-icons';
-import { Colors } from '@/src/constants/Theme';
+import { useAppTheme, ThemePalette } from '@/src/hooks/useAppTheme';
 import { useApp } from '@/src/context/AppContext';
 import { Header } from '@/src/components/common/Header';
 import { SearchBar } from '@/src/components/common/SearchBar';
@@ -93,6 +94,8 @@ function sortExperiences(items: Experience[], sortBy: ExperienceSortOption): Exp
 }
 
 export default function ExperiencesScreen() {
+  const { colors: Colors } = useAppTheme();
+  const styles = useMemo(() => createStyles(Colors), [Colors]);
   const {
     experiences,
     isLoading,
@@ -111,6 +114,8 @@ export default function ExperiencesScreen() {
 
   const [bookingExperience, setBookingExperience] = useState<Experience | null>(null);
   const tabBarOffset = useTabBarBottomOffset();
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  useScrollToTop(scrollRef);
 
   const filtered = useMemo(() => {
     const matched = filterExperiences(experiences, selectedCategory, priceRange, search);
@@ -161,6 +166,7 @@ export default function ExperiencesScreen() {
       <Header />
 
       <ScrollView
+        ref={scrollRef}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
@@ -319,7 +325,7 @@ export default function ExperiencesScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: ThemePalette) => StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: Colors.background,

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   View,
   Text,
@@ -11,11 +11,14 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, router } from 'expo-router';
 import { Ionicons, Feather, MaterialCommunityIcons } from '@expo/vector-icons';
-import { Colors } from '@/src/constants/Theme';
+import { useAppTheme, ThemePalette } from '@/src/hooks/useAppTheme';
 import { useApp } from '@/src/context/AppContext';
 import { RatingStars } from '@/src/components/common/RatingStars';
+import { getRemoteImageSource } from '@/src/utils/imageSource';
 
 export default function ProductDetailScreen() {
+  const { colors: Colors, darkMode } = useAppTheme();
+  const styles = useMemo(() => createStyles(Colors, darkMode), [Colors, darkMode]);
   // Ambil parameter dinamis id
   const { id } = useLocalSearchParams();
   const {
@@ -83,7 +86,7 @@ export default function ProductDetailScreen() {
         contentContainerStyle={styles.scrollContent}>
         {/* Product Image */}
         <View style={styles.heroContainer}>
-          <Image source={{ uri: product.image }} style={styles.heroImage} />
+          <Image source={getRemoteImageSource(product.image)} style={styles.heroImage} />
 
           {/* Top Actions */}
           <View style={styles.topActionRow}>
@@ -124,7 +127,7 @@ export default function ProductDetailScreen() {
           {/* Origin Badge */}
           <View style={styles.originBadge}>
             <Ionicons name="location-sharp" size={12} color="#FFF" />
-            <Text style={styles.originBadgeText}>
+            <Text style={styles.originBadgeText} numberOfLines={1}>
               {product.artisan.village}, {product.artisan.city}
             </Text>
           </View>
@@ -262,7 +265,7 @@ export default function ProductDetailScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: ThemePalette, darkMode: boolean) => StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: Colors.background,
@@ -294,7 +297,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: 'rgba(255, 255, 255, 0.92)',
+    backgroundColor: darkMode ? 'rgba(15, 23, 42, 0.86)' : 'rgba(255, 255, 255, 0.92)',
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
@@ -324,6 +327,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: 16,
     left: 20,
+    maxWidth: '88%',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
@@ -336,6 +340,7 @@ const styles = StyleSheet.create({
     color: '#FFF',
     fontSize: 12,
     fontWeight: '600',
+    flexShrink: 1,
   },
   contentBody: {
     padding: 20,
@@ -344,12 +349,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 8,
     marginBottom: 8,
   },
   categoryText: {
     fontSize: 12,
     fontWeight: '700',
     color: Colors.primary,
+    flex: 1,
   },
   ratingBox: {
     flexDirection: 'row',
@@ -369,6 +376,7 @@ const styles = StyleSheet.create({
   },
   priceRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: 10,
     marginBottom: 20,

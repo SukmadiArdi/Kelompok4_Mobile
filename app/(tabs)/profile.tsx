@@ -1,5 +1,5 @@
 import { showCoursework } from '@/src/constants/coursework';
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import {
   View,
   Text,
@@ -15,9 +15,10 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons, Feather, MaterialCommunityIcons } from '@expo/vector-icons';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams, useScrollToTop } from 'expo-router';
 import { useColorScheme } from '@/components/useColorScheme';
-import { Colors, getThemeColors, isDarkTheme } from '@/src/constants/Theme';
+import { getThemeColors, isDarkTheme } from '@/src/constants/Theme';
+import type { ThemePalette } from '@/src/hooks/useAppTheme';
 import { useApp } from '@/src/context/AppContext';
 import { useAuth } from '@/src/context/AuthContext';
 import { useTabBarBottomOffset } from '@/src/components/navigation/CustomTabBar';
@@ -27,17 +28,30 @@ import { GemCard } from '@/src/components/map/GemCard';
 import { StorageManagerView } from '@/src/components/profile/StorageManagerView';
 import { DeviceNotificationView } from '@/src/components/profile/DeviceNotificationView';
 import { ETicketView, getBookingStatusMeta } from '@/src/components/profile/ETicketView';
+import { getRemoteImageSource } from '@/src/utils/imageSource';
 import { imagePickerService, ImagePickerResult } from '@/src/services/imagePickerService';
 import { hybridStorageService } from '@/src/services/hybridStorageService';
 import { ImageSourcePickerModal } from '@/src/components/common/ImageSourcePickerModal';
+import {
+  scheduleDelayedNotification,
+  cancelScheduledNotification,
+  getScheduledNotifications,
+} from '@/src/services/pushNotificationService';
 
 export default function ProfileScreen() {
   const systemScheme = useColorScheme();
   const { bookings, gems, savedGemIds, isOnline, userPreferences } = useApp();
   const { user, session, isAuthenticated, isLoading: isAuthLoading, logout, loginDemo, updateProfile } = useAuth();
   const darkMode = isDarkTheme(userPreferences.theme, systemScheme);
-  const themeColors = getThemeColors(userPreferences.theme, systemScheme);
+  const themeColors = useMemo(
+    () => getThemeColors(userPreferences.theme, systemScheme),
+    [userPreferences.theme, systemScheme]
+  );
+  const Colors = themeColors;
+  const styles = useMemo(() => createStyles(themeColors), [themeColors]);
   const tabBarOffset = useTabBarBottomOffset();
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  useScrollToTop(scrollRef);
   const { ticketId } = useLocalSearchParams<{ ticketId?: string }>();
   const ticket = bookings.find((booking) => booking.id === ticketId);
 
@@ -49,6 +63,76 @@ export default function ProfileScreen() {
   const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [isPhotoPickerOpen, setIsPhotoPickerOpen] = useState(false);
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
+  const [bookingReminders, setBookingReminders] = useState<Record<string, string>>({});
+
+  const syncBookingReminders = useCallback(async () => {
+    const scheduled = await getScheduledNotifications();
+    const map: Record<string, string> = {};
+    for (const item of scheduled) {
+      const bId = item.bookingId || (item.data?.bookingId as string | undefined);
+      if (bId) {
+        map[bId] = item.id;
+      }
+    }
+    setBookingReminders(map);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    getScheduledNotifications()
+      .then((scheduled) => {
+        if (!active) return;
+        const map: Record<string, string> = {};
+        for (const item of scheduled) {
+          const bId = item.bookingId || (item.data?.bookingId as string | undefined);
+          if (bId) {
+            map[bId] = item.id;
+          }
+        }
+        setBookingReminders(map);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [bookings.length]);
+
+  const handleToggleBookingReminder = async (booking: (typeof bookings)[number]) => {
+    const existingId = bookingReminders[booking.id];
+    if (existingId) {
+      try {
+        await cancelScheduledNotification(existingId);
+        await syncBookingReminders();
+        Alert.alert('Pengingat Dibatalkan', `Pengingat untuk "${booking.experienceTitle}" telah dibatalkan.`);
+      } catch (err: any) {
+        Alert.alert('Gagal', err?.message || 'Gagal membatalkan pengingat.');
+      }
+      return;
+    }
+
+    try {
+      const scheduled = await scheduleDelayedNotification({
+        title: `Pengingat Jadwal: ${booking.experienceTitle} ⏰`,
+        body: `Sesi Anda pada ${booking.date} (${booking.timeSlot}) bersama ${booking.guideName}. Ketuk untuk membuka E-Tiket!`,
+        seconds: 10,
+        repeats: false,
+        bookingId: booking.id,
+        triggerKind: 'booking_reminder',
+        data: {
+          screen: `/(tabs)/profile?ticketId=${booking.id}`,
+          type: 'experience',
+          bookingId: booking.id,
+        },
+      });
+      setBookingReminders((prev) => ({ ...prev, [booking.id]: scheduled.id }));
+      Alert.alert(
+        'Pengingat Dijadwalkan',
+        `Notifikasi pengingat akan muncul dalam 10 detik.\nID: ${scheduled.id}`
+      );
+    } catch (err: any) {
+      Alert.alert('Gagal', err?.message || 'Gagal menjadwalkan pengingat.');
+    }
+  };
 
   const handleUploadAvatar = async (pickerResult: ImagePickerResult) => {
     if (pickerResult.canceled || !pickerResult.uri) return;
@@ -211,6 +295,7 @@ export default function ProfileScreen() {
       <Header title="Profil Saya" showBack={false} showProfile={false} />
 
       <ScrollView
+        ref={scrollRef}
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[
           styles.scrollContent,
@@ -499,6 +584,40 @@ export default function ProfileScreen() {
             </View>
           </TouchableOpacity>
 
+          <TouchableOpacity
+            onPress={() => setActiveTab('notifications')}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: activeTab === 'notifications' }}
+            style={[
+              styles.tabPill,
+              {
+                backgroundColor: darkMode ? themeColors.surfaceSubtle : '#F1F5F9',
+                borderColor: darkMode ? themeColors.border : '#E2E8F0',
+              },
+              activeTab === 'notifications' && [
+                styles.tabPillActive,
+                {
+                  backgroundColor: themeColors.surface,
+                  borderColor: themeColors.primary,
+                },
+              ],
+            ]}
+            activeOpacity={0.78}>
+            <Ionicons
+              name={activeTab === 'notifications' ? 'notifications' : 'notifications-outline'}
+              size={15}
+              color={activeTab === 'notifications' ? themeColors.primary : themeColors.textSecondary}
+            />
+            <Text
+              style={[
+                styles.tabPillText,
+                { color: themeColors.textSecondary },
+                activeTab === 'notifications' && { color: themeColors.primary, fontWeight: '700' },
+              ]}>
+              Notifikasi
+            </Text>
+          </TouchableOpacity>
+
           {showCoursework && (
             <>
               <TouchableOpacity
@@ -574,46 +693,6 @@ export default function ProfileScreen() {
                   ]}
                 />
               </TouchableOpacity>
-
-              <TouchableOpacity
-                onPress={() => setActiveTab('notifications')}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: activeTab === 'notifications' }}
-                style={[
-                  styles.tabPill,
-                  {
-                    backgroundColor: darkMode ? themeColors.surfaceSubtle : '#F1F5F9',
-                    borderColor: darkMode ? themeColors.border : '#E2E8F0',
-                  },
-                  activeTab === 'notifications' && [
-                    styles.tabPillActive,
-                    {
-                      backgroundColor: themeColors.surface,
-                      borderColor: themeColors.primary,
-                    },
-                  ],
-                ]}
-                activeOpacity={0.78}>
-                <Ionicons
-                  name={activeTab === 'notifications' ? 'notifications' : 'notifications-outline'}
-                  size={15}
-                  color={activeTab === 'notifications' ? themeColors.primary : themeColors.textSecondary}
-                />
-                <Text
-                  style={[
-                    styles.tabPillText,
-                    { color: themeColors.textSecondary },
-                    activeTab === 'notifications' && { color: themeColors.primary, fontWeight: '700' },
-                  ]}>
-                  Notifikasi (W11)
-                </Text>
-                <View
-                  style={[
-                    styles.liveStatusDot,
-                    { backgroundColor: themeColors.primary },
-                  ]}
-                />
-              </TouchableOpacity>
             </>
           )}
         </ScrollView>
@@ -640,14 +719,18 @@ export default function ProfileScreen() {
                         { borderBottomColor: themeColors.borderLight },
                       ]}>
                       <View style={styles.bookingIdCol}>
-                        <Text style={[styles.bookingId, { color: themeColors.text }]}>
+                        <Text
+                          style={[styles.bookingId, { color: themeColors.text }]}
+                          numberOfLines={1}
+                          ellipsizeMode="middle">
                           ID: {b.id.toUpperCase()}
                         </Text>
                         <Text
                           style={[
                             styles.bookingDate,
                             { color: themeColors.textSecondary },
-                          ]}>
+                          ]}
+                          numberOfLines={1}>
                           Dipesan pada {b.createdAt}
                         </Text>
                       </View>
@@ -673,7 +756,7 @@ export default function ProfileScreen() {
 
                     <View style={styles.bookingMain}>
                       <Image
-                        source={{ uri: b.experienceImage }}
+                        source={getRemoteImageSource(b.experienceImage)}
                         style={[
                           styles.bookingImg,
                           { backgroundColor: themeColors.surfaceSubtle },
@@ -695,7 +778,8 @@ export default function ProfileScreen() {
                             style={[
                               styles.bookingMetaText,
                               { color: themeColors.textSecondary },
-                            ]}>
+                            ]}
+                            numberOfLines={1}>
                             {b.date} · {b.timeSlot}
                           </Text>
                         </View>
@@ -729,6 +813,23 @@ export default function ProfileScreen() {
                             {b.guestsCount} Peserta · {b.guideName}
                           </Text>
                         </View>
+                        {b.selectedCrafts && b.selectedCrafts.length > 0 && (
+                          <View style={styles.bookingMetaRow}>
+                            <Ionicons
+                              name="bag-handle-outline"
+                              size={13}
+                              color={themeColors.secondary}
+                            />
+                            <Text
+                              style={[
+                                styles.bookingMetaText,
+                                { color: themeColors.secondary, fontWeight: '700' },
+                              ]}
+                              numberOfLines={1}>
+                              {b.selectedCrafts.reduce((s, c) => s + c.quantity, 0)} Kerajinan lokal dipilih
+                            </Text>
+                          </View>
+                        )}
                       </View>
                     </View>
 
@@ -737,13 +838,13 @@ export default function ProfileScreen() {
                         styles.bookingFooter,
                         { borderTopColor: themeColors.borderLight },
                       ]}>
-                      <View>
+                      <View style={styles.bookingPriceRow}>
                         <Text
                           style={[
                             styles.totalPriceLabel,
                             { color: themeColors.textSecondary },
                           ]}>
-                          Total Pembayaran
+                          {b.costBreakdown ? 'Total Estimasi' : 'Total Pembayaran'}
                         </Text>
                         <Text
                           style={[
@@ -754,34 +855,71 @@ export default function ProfileScreen() {
                         </Text>
                       </View>
 
-                      <TouchableOpacity
-                        accessibilityRole="button"
-                        onPress={() => router.setParams({ ticketId: b.id })}
-                        activeOpacity={0.8}
-                        style={[
-                          styles.qrSimulator,
-                          {
-                            backgroundColor: themeColors.primaryLight,
-                            borderColor: darkMode
-                              ? themeColors.primaryDark
-                              : '#FFD5CB',
-                          },
-                        ]}>
-                        <Ionicons
-                          name="ticket-outline"
-                          size={15}
-                          color={themeColors.primary}
-                        />
-                        <Text
-                          style={[styles.qrText, { color: themeColors.primary }]}>
-                          Buka E-Tiket
-                        </Text>
-                        <Ionicons
-                          name="chevron-forward"
-                          size={14}
-                          color={themeColors.primary}
-                        />
-                      </TouchableOpacity>
+                      <View style={styles.bookingActionsRow}>
+                        <TouchableOpacity
+                          accessibilityRole="button"
+                          onPress={() => void handleToggleBookingReminder(b)}
+                          activeOpacity={0.8}
+                          style={[
+                            styles.bookingActionBtn,
+                            {
+                              backgroundColor: bookingReminders[b.id]
+                                ? themeColors.dangerLight
+                                : themeColors.surfaceSubtle,
+                              borderColor: bookingReminders[b.id]
+                                ? themeColors.danger
+                                : themeColors.border,
+                            },
+                          ]}>
+                          <Ionicons
+                            name={bookingReminders[b.id] ? 'notifications-off-outline' : 'alarm-outline'}
+                            size={14}
+                            color={bookingReminders[b.id] ? themeColors.danger : themeColors.text}
+                          />
+                          <Text
+                            numberOfLines={1}
+                            style={[
+                              styles.qrText,
+                              {
+                                color: bookingReminders[b.id]
+                                  ? themeColors.danger
+                                  : themeColors.text,
+                              },
+                            ]}>
+                            {bookingReminders[b.id] ? 'Batalkan' : 'Ingatkan'}
+                          </Text>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                          accessibilityRole="button"
+                          onPress={() => router.setParams({ ticketId: b.id })}
+                          activeOpacity={0.8}
+                          style={[
+                            styles.bookingActionBtn,
+                            {
+                              backgroundColor: themeColors.primaryLight,
+                              borderColor: darkMode
+                                ? themeColors.primaryDark
+                                : '#FFD5CB',
+                            },
+                          ]}>
+                          <Ionicons
+                            name="ticket-outline"
+                            size={15}
+                            color={themeColors.primary}
+                          />
+                          <Text
+                            numberOfLines={1}
+                            style={[styles.qrText, { color: themeColors.primary }]}>
+                            Lihat E-Tiket
+                          </Text>
+                          <Ionicons
+                            name="chevron-forward"
+                            size={14}
+                            color={themeColors.primary}
+                          />
+                        </TouchableOpacity>
+                      </View>
                     </View>
                   </View>
                 );
@@ -909,8 +1047,8 @@ export default function ProfileScreen() {
           </View>
         )}
 
-        {/* Tab 5: Push Notification & Device Registration (Week 11 Task 01) */}
-        {showCoursework && activeTab === 'notifications' && (
+        {/* Tab 5: Push Notification & Device Registration */}
+        {activeTab === 'notifications' && (
           <View style={styles.sectionBody}>
             <DeviceNotificationView />
           </View>
@@ -1037,7 +1175,7 @@ export default function ProfileScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: ThemePalette) => StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: Colors.background,
@@ -1287,15 +1425,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: Colors.surfaceSubtle,
     paddingVertical: 9,
     paddingHorizontal: 14,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: Colors.border,
   },
   tabPillActive: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Colors.surface,
     borderColor: Colors.primary,
     shadowColor: Colors.primary,
     shadowOffset: { width: 0, height: 2 },
@@ -1313,7 +1451,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   tabCountBadge: {
-    backgroundColor: '#E2E8F0',
+    backgroundColor: Colors.border,
     minWidth: 20,
     paddingHorizontal: 6,
     paddingVertical: 2,
@@ -1354,12 +1492,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
+    gap: 10,
     marginBottom: 12,
     paddingBottom: 10,
     borderBottomWidth: 1,
     borderBottomColor: Colors.borderLight,
   },
-  bookingIdCol: {},
+  bookingIdCol: {
+    flex: 1,
+    minWidth: 0,
+  },
   bookingId: {
     fontSize: 12,
     fontWeight: '800',
@@ -1378,6 +1520,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 9,
     paddingVertical: 4,
     borderRadius: 999,
+    flexShrink: 0,
   },
   statusText: {
     fontSize: 11,
@@ -1386,6 +1529,7 @@ const styles = StyleSheet.create({
   },
   bookingMain: {
     flexDirection: 'row',
+    alignItems: 'flex-start',
     gap: 12,
     marginBottom: 14,
   },
@@ -1393,44 +1537,68 @@ const styles = StyleSheet.create({
     width: 76,
     height: 76,
     borderRadius: 12,
+    flexShrink: 0,
   },
   bookingInfo: {
     flex: 1,
+    minWidth: 0,
     gap: 4,
   },
   bookingTitle: {
     fontSize: 14,
     fontWeight: '700',
     color: Colors.text,
+    lineHeight: 19,
     marginBottom: 2,
   },
   bookingMetaRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: 6,
+    minWidth: 0,
   },
   bookingMetaText: {
-    fontSize: 11,
+    flex: 1,
+    fontSize: 11.5,
     color: Colors.textSecondary,
-    flexShrink: 1,
   },
   bookingFooter: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    gap: 10,
     paddingTop: 12,
     borderTopWidth: 1,
     borderTopColor: Colors.borderLight,
   },
+  bookingPriceRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 8,
+  },
+  bookingActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  bookingActionBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
   totalPriceLabel: {
-    fontSize: 10,
+    fontSize: 11.5,
+    fontWeight: '600',
     color: Colors.textSecondary,
   },
   totalPriceVal: {
-    fontSize: 15,
+    fontSize: 15.5,
     fontWeight: '800',
     color: Colors.primary,
-    marginTop: 1,
   },
   qrSimulator: {
     flexDirection: 'row',

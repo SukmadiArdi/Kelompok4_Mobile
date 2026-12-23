@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { router } from 'expo-router';
 import { useColorScheme } from '@/components/useColorScheme';
 import { getThemeColors, isDarkTheme } from '@/src/constants/Theme';
 import { useApp } from '@/src/context/AppContext';
@@ -159,6 +160,24 @@ export default function SettingsScreen() {
               }
             />
           </View>
+
+          <TouchableOpacity
+            style={[
+              styles.switchRow,
+              { borderTopColor: themeColors.border, paddingVertical: 14 },
+            ]}
+            onPress={() => router.push('/notifications')}
+            activeOpacity={0.75}>
+            <View style={styles.switchTextCol}>
+              <Text style={[styles.switchTitle, { color: themeColors.text }]}>
+                Pusat Notifikasi & Pengingat
+              </Text>
+              <Text style={[styles.switchSub, { color: themeColors.textSecondary }]}>
+                Kelola pengingat terjadwal, Token Push, & deep link
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={themeColors.primary} />
+          </TouchableOpacity>
 
           <View style={[styles.switchRow, { borderTopColor: themeColors.border }]}>
             <View style={styles.switchTextCol}>

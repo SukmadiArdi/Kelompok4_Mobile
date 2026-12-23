@@ -1,9 +1,10 @@
-import React, { useState, useRef, useMemo } from 'react';
+import React, { useState, useRef, useMemo, useCallback } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   ScrollView,
+  FlatList,
   Pressable,
   Image,
   Modal,
@@ -12,8 +13,9 @@ import {
   Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useScrollToTop } from 'expo-router';
 import { Ionicons, Feather } from '@expo/vector-icons';
-import { Colors } from '@/src/constants/Theme';
+import { useAppTheme, ThemePalette } from '@/src/hooks/useAppTheme';
 import { useApp } from '@/src/context/AppContext';
 import { useTabBarBottomOffset } from '@/src/components/navigation/CustomTabBar';
 import { Header } from '@/src/components/common/Header';
@@ -27,6 +29,7 @@ import { LocationInfoCard } from '@/components/LocationInfoCard';
 import { useLokaltripLocation } from '@/hooks/useLokaltripLocation';
 import { calculateDistanceHaversine, formatDistance } from '@/utils/geofencing';
 import { HiddenGem, GemCategory, GemDifficulty } from '@/src/types';
+import { getRemoteImageSource } from '@/src/utils/imageSource';
 
 export type GemSortOption = 'popular' | 'rating' | 'nearest' | 'name';
 export type MapViewMode = 'map' | 'geofence' | 'list';
@@ -108,13 +111,15 @@ function sortGems(
 }
 
 export default function MapScreen() {
+  const { colors: Colors, darkMode } = useAppTheme();
+  const styles = useMemo(() => createStyles(Colors, darkMode), [Colors, darkMode]);
   const { gems, addHiddenGem, isLoading, isOnline, refreshApiData } = useApp();
   const gps = useLokaltripLocation();
   const tabBarOffset = useTabBarBottomOffset();
-  const scrollRef = useRef<React.ComponentRef<typeof ScrollView> | null>(null);
+  const listRef = useRef<FlatList<HiddenGem> | null>(null);
+  useScrollToTop(listRef);
 
   const [viewMode, setViewMode] = useState<MapViewMode>('map');
-  const [scrollEnabled, setScrollEnabled] = useState(true);
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('Semua');
   const [selectedActivity, setSelectedActivity] = useState('Semua');
@@ -322,11 +327,20 @@ export default function MapScreen() {
     filteredGems[0] ||
     null;
 
-  const handleSelectGemAndScroll = (gem: HiddenGem) => {
+  const handleSelectGemAndScroll = useCallback((gem: HiddenGem) => {
     setSelectedGemId(gem.id);
     setViewMode('map');
-    scrollRef.current?.scrollTo({ y: 0, animated: true });
-  };
+    listRef.current?.scrollToOffset({ offset: 0, animated: true });
+  }, []);
+
+  const renderGemItem = useCallback(
+    ({ item }: { item: HiddenGem }) => (
+      <GemCard gem={item} onViewOnMap={handleSelectGemAndScroll} />
+    ),
+    [handleSelectGemAndScroll]
+  );
+
+  const keyExtractor = useCallback((item: HiddenGem) => item.id, []);
 
   const handleContributeSubmit = () => {
     if (!isOnline) {
@@ -396,7 +410,7 @@ export default function MapScreen() {
       }
       setSelectedGemId(createdGem.id);
       setViewMode('map');
-      scrollRef.current?.scrollTo({ y: 0, animated: true });
+      listRef.current?.scrollToOffset({ offset: 0, animated: true });
     }, 1200);
   };
 
@@ -410,14 +424,28 @@ export default function MapScreen() {
     return 'Semua Hidden Gems';
   };
 
+  // Pada mode Peta & Geofence, tampilkan maksimal 5 kartu destinasi di bawah peta agar scroll tetap ringkas
+  const isCompactListMode = viewMode === 'map' || viewMode === 'geofence';
+  const displayedGems = useMemo(
+    () => (isCompactListMode ? filteredGems.slice(0, 5) : filteredGems),
+    [isCompactListMode, filteredGems]
+  );
+
   return (
     <SafeAreaView edges={['top']} style={styles.safeArea}>
       <Header />
 
-      <ScrollView
-        ref={scrollRef}
-        scrollEnabled={scrollEnabled}
+      <FlatList
+        ref={listRef}
+        data={displayedGems}
+        keyExtractor={keyExtractor}
+        renderItem={renderGemItem}
+        nestedScrollEnabled={true}
+        keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
+        initialNumToRender={5}
+        maxToRenderPerBatch={5}
+        windowSize={5}
         refreshControl={
           <RefreshControl
             refreshing={isLoading}
@@ -429,7 +457,9 @@ export default function MapScreen() {
         contentContainerStyle={[
           styles.scrollContent,
           { paddingBottom: tabBarOffset + 24 },
-        ]}>
+        ]}
+        ListHeaderComponent={
+          <>
         {/* Title & Badge */}
         <View style={styles.titleSection}>
           <View style={styles.headerTopRow}>
@@ -649,8 +679,6 @@ export default function MapScreen() {
               recommendedGemIds={recommendedGemIds}
               distanceMap={distanceLabelMap}
               onRequestUserLocation={gps.refreshLocation}
-              onTouchStart={() => setScrollEnabled(false)}
-              onTouchEnd={() => setScrollEnabled(true)}
             />
 
             {/* Highlight Strip: Wisata Terdekat & Spot Rekomendasi */}
@@ -721,7 +749,7 @@ export default function MapScreen() {
                         ]}>
                         <View style={styles.discoveryImgWrap}>
                           <Image
-                            source={{ uri: gem.image }}
+                            source={getRemoteImageSource(gem.image)}
                             style={styles.discoveryImg}
                             resizeMode="cover"
                           />
@@ -790,7 +818,7 @@ export default function MapScreen() {
           </View>
         )}
 
-        {/* List View Mode or Bottom Cards */}
+        {/* List Section Header */}
         <View style={styles.listSection}>
           <View style={styles.sectionHeader}>
             <View style={styles.sectionTitleWrapper}>
@@ -798,62 +826,62 @@ export default function MapScreen() {
                 {getSectionTitle()}
               </Text>
               <Text style={styles.sectionCount}>
-                Menampilkan {filteredGems.length} dari {gems.length} destinasi
+                Menampilkan {displayedGems.length} dari {gems.length} destinasi
               </Text>
             </View>
-          </View>
-
-          {filteredGems.length > 0 ? (
-            filteredGems.map((gem) => (
-              <GemCard
-                key={gem.id}
-                gem={gem}
-                onViewOnMap={() => handleSelectGemAndScroll(gem)}
-              />
-            ))
-          ) : (
-            <View style={styles.emptyContainer}>
-              <View style={styles.emptyIconCircle}>
-                <Ionicons name="search-outline" size={30} color={Colors.primary} />
-              </View>
-              <Text style={styles.emptyTitle}>Tidak ada destinasi ditemukan</Text>
-              <Text style={styles.emptySubtitle}>
-                Tidak ditemukan spot dengan kriteria filter saat ini. Coba sesuaikan wilayah atau atur ulang filter.
-              </Text>
-              <Pressable
-                onPress={handleResetAllFilters}
-                style={styles.emptyResetBtn}>
-                <Ionicons name="refresh" size={13} color="#FFF" />
-                <Text style={styles.emptyResetBtnText}>Reset Semua Filter</Text>
+            {isCompactListMode && filteredGems.length > 5 && (
+              <Pressable onPress={() => setViewMode('list')} hitSlop={8}>
+                <Text style={{ fontSize: 12, fontWeight: '700', color: Colors.primary }}>
+                  Lihat Semua →
+                </Text>
               </Pressable>
-            </View>
-          )}
-        </View>
-
-        {/* Community Contribution Card */}
-        <View style={styles.contributeCard}>
-          <View style={styles.contributeIconCircle}>
-            <Ionicons name="camera" size={28} color="#FFF" />
+            )}
           </View>
-          <View style={styles.contributeTextCol}>
-            <Text style={styles.contributeTitle}>
-              Punya Rekomendasi Spot Rahasia?
-            </Text>
-            <Text style={styles.contributeDesc}>
-              Bagikan destinasi tersembunyi yang Anda temukan untuk langsung disematkan di peta komunitas penjelajah.
+        </View>
+          </>
+        }
+        ListEmptyComponent={
+          <View style={styles.emptyContainer}>
+            <View style={styles.emptyIconCircle}>
+              <Ionicons name="search-outline" size={30} color={Colors.primary} />
+            </View>
+            <Text style={styles.emptyTitle}>Tidak ada destinasi ditemukan</Text>
+            <Text style={styles.emptySubtitle}>
+              Tidak ditemukan spot dengan kriteria filter saat ini. Coba sesuaikan wilayah atau atur ulang filter.
             </Text>
             <Pressable
-              onPress={() => setShowContributeModal(true)}
-              style={({ pressed }) => [
-                styles.contributeBtn,
-                pressed && styles.btnPressed,
-              ]}>
-              <Feather name="plus" size={14} color="#FFF" />
-              <Text style={styles.contributeBtnText}>Bagikan Hidden Gem</Text>
+              onPress={handleResetAllFilters}
+              style={styles.emptyResetBtn}>
+              <Ionicons name="refresh" size={13} color="#FFF" />
+              <Text style={styles.emptyResetBtnText}>Reset Semua Filter</Text>
             </Pressable>
           </View>
-        </View>
-      </ScrollView>
+        }
+        ListFooterComponent={
+          <View style={styles.contributeCard}>
+            <View style={styles.contributeIconCircle}>
+              <Ionicons name="camera" size={28} color="#FFF" />
+            </View>
+            <View style={styles.contributeTextCol}>
+              <Text style={styles.contributeTitle}>
+                Punya Rekomendasi Spot Rahasia?
+              </Text>
+              <Text style={styles.contributeDesc}>
+                Bagikan destinasi tersembunyi yang Anda temukan untuk langsung disematkan di peta komunitas penjelajah.
+              </Text>
+              <Pressable
+                onPress={() => setShowContributeModal(true)}
+                style={({ pressed }) => [
+                  styles.contributeBtn,
+                  pressed && styles.btnPressed,
+                ]}>
+                <Feather name="plus" size={14} color="#FFF" />
+                <Text style={styles.contributeBtnText}>Bagikan Hidden Gem</Text>
+              </Pressable>
+            </View>
+          </View>
+        }
+      />
 
       {/* Contribution Modal */}
       <Modal
@@ -1238,7 +1266,7 @@ export default function MapScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: ThemePalette, darkMode: boolean) => StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: Colors.background,
@@ -1274,17 +1302,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: '#EFF6FF',
+    backgroundColor: Colors.oceanLight,
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#DBEAFE',
+    borderColor: darkMode ? '#1E3A5F' : '#DBEAFE',
   },
   spotCountPillText: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#1D4ED8',
+    color: Colors.ocean,
   },
   pageTitle: {
     fontSize: 22,
@@ -1300,12 +1328,12 @@ const styles = StyleSheet.create({
   },
   segmentedControl: {
     flexDirection: 'row',
-    backgroundColor: '#F1F5F9',
+    backgroundColor: Colors.surfaceSubtle,
     borderRadius: 12,
     padding: 3,
     marginTop: 12,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderColor: Colors.border,
   },
   segmentBtn: {
     flex: 1,
@@ -1317,7 +1345,7 @@ const styles = StyleSheet.create({
     borderRadius: 9,
   },
   segmentBtnActive: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: Colors.surface,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.08,
@@ -1340,11 +1368,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 10,
     paddingHorizontal: 20,
     marginBottom: 14,
   },
   sectionTitleWrapper: {
     flex: 1,
+    minWidth: 0,
     marginRight: 10,
   },
   sectionTitle: {
@@ -1572,9 +1602,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 14,
-    backgroundColor: '#FEE2E2',
+    backgroundColor: Colors.primaryLight,
     borderWidth: 1,
-    borderColor: '#FCA5A5',
+    borderColor: darkMode ? Colors.border : '#FCA5A5',
   },
   activeFilterChipText: {
     fontSize: 11,
@@ -1598,7 +1628,7 @@ const styles = StyleSheet.create({
     width: 56,
     height: 56,
     borderRadius: 28,
-    backgroundColor: '#FEE2E2',
+    backgroundColor: Colors.primaryLight,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 6,
@@ -1824,6 +1854,7 @@ const styles = StyleSheet.create({
   },
   discoveryHeaderRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 20,
@@ -1832,6 +1863,7 @@ const styles = StyleSheet.create({
   },
   discoveryTabs: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: 8,
   },
@@ -1886,12 +1918,14 @@ const styles = StyleSheet.create({
   },
   discoveryCardActive: {
     borderColor: Colors.primary,
-    backgroundColor: '#FFFBF9',
+    backgroundColor: darkMode ? Colors.surfaceSubtle : '#FFFBF9',
   },
   discoveryImgWrap: {
     width: '100%',
     height: 82,
     position: 'relative',
+    overflow: 'hidden',
+    backgroundColor: Colors.surfaceSubtle,
   },
   discoveryImg: {
     width: '100%',
@@ -1939,7 +1973,7 @@ const styles = StyleSheet.create({
   discoveryMetaText: {
     fontSize: 10.5,
     color: Colors.textSecondary,
-    flexShrink: 1,
+    flex: 1,
   },
   discoveryDistText: {
     color: '#059669',
@@ -1967,8 +2001,8 @@ const styles = StyleSheet.create({
     borderColor: Colors.border,
   },
   activityPillActive: {
-    backgroundColor: '#EFF6FF',
-    borderColor: '#2563EB',
+    backgroundColor: Colors.oceanLight,
+    borderColor: Colors.ocean,
   },
   activityPillEmoji: {
     fontSize: 12,
@@ -1979,6 +2013,6 @@ const styles = StyleSheet.create({
     color: Colors.textSecondary,
   },
   activityPillTextActive: {
-    color: '#1D4ED8',
+    color: Colors.ocean,
   },
 });

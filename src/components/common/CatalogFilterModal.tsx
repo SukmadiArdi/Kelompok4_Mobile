@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
   Modal,
   Pressable,
@@ -8,7 +8,7 @@ import {
   View,
 } from 'react-native';
 import { Feather, Ionicons } from '@expo/vector-icons';
-import { Colors } from '@/src/constants/Theme';
+import { useAppTheme, ThemePalette } from '@/src/hooks/useAppTheme';
 
 export interface FilterPillOption<T extends string = string> {
   label: string;
@@ -55,6 +55,9 @@ export function CatalogFilterModal<TSort extends string, TPrice extends string>(
   onApply,
   onClose,
 }: CatalogFilterModalProps<TSort, TPrice>) {
+  const { colors: Colors } = useAppTheme();
+  const styles = useMemo(() => createStyles(Colors), [Colors]);
+
   return (
     <Modal
       visible={visible}
@@ -212,7 +215,7 @@ export function CatalogFilterModal<TSort extends string, TPrice extends string>(
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: ThemePalette) => StyleSheet.create({
   overlay: {
     flex: 1,
     backgroundColor: 'rgba(15, 23, 42, 0.45)',

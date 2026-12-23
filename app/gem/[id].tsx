@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -12,11 +12,12 @@ import {
   TouchableOpacity,
   ActivityIndicator,
   Alert,
+  Linking,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, router } from 'expo-router';
 import { Ionicons, Feather, MaterialCommunityIcons } from '@expo/vector-icons';
-import { Colors } from '@/src/constants/Theme';
+import { useAppTheme, ThemePalette } from '@/src/hooks/useAppTheme';
 import { useApp } from '@/src/context/AppContext';
 import { useAuth } from '@/src/context/AuthContext';
 import { RatingStars } from '@/src/components/common/RatingStars';
@@ -25,8 +26,11 @@ import { openDirections, formatCoordinatesDMS } from '@/src/utils/mapUtils';
 import { imagePickerService } from '@/src/services/imagePickerService';
 import { hybridStorageService } from '@/src/services/hybridStorageService';
 import { ImageSourcePickerModal } from '@/src/components/common/ImageSourcePickerModal';
+import { getRemoteImageSource } from '@/src/utils/imageSource';
 
 export default function GemDetailScreen() {
+  const { colors: Colors, darkMode } = useAppTheme();
+  const styles = useMemo(() => createStyles(Colors, darkMode), [Colors, darkMode]);
   const { id } = useLocalSearchParams();
   const { gems, savedGemIds, toggleBookmarkGem, addGemReview, isOnline } = useApp();
   const { user } = useAuth();
@@ -165,7 +169,7 @@ export default function GemDetailScreen() {
         {/* Main Photo */}
         <View style={styles.heroContainer}>
           <Image
-            source={{ uri: gem.gallery[selectedPhotoIdx] || gem.image }}
+            source={getRemoteImageSource(gem.gallery[selectedPhotoIdx] || gem.image)}
             style={styles.heroImage}
           />
 
@@ -227,7 +231,7 @@ export default function GemDetailScreen() {
                   styles.thumbWrapper,
                   selectedPhotoIdx === idx && styles.thumbSelected,
                 ]}>
-                <Image source={{ uri: photo }} style={styles.thumbImage} />
+                <Image source={getRemoteImageSource(photo)} style={styles.thumbImage} />
               </Pressable>
             ))}
           </ScrollView>
@@ -268,6 +272,119 @@ export default function GemDetailScreen() {
               <Text style={styles.bestTimeDesc}>{gem.bestTime}</Text>
             </View>
           </View>
+
+          {/* Official Entrance Ticket & How to Buy Card (from Supabase) */}
+          {(gem.ticketPriceLabel ||
+            gem.ticketPurchaseMethod ||
+            (gem.ticketPurchaseSteps && gem.ticketPurchaseSteps.length > 0)) && (
+            <View style={styles.ticketInfoCard}>
+              <View style={styles.ticketHeaderRow}>
+                <View style={styles.ticketIconCircle}>
+                  <Ionicons name="ticket" size={18} color={Colors.primary} />
+                </View>
+                <View style={styles.ticketHeaderTextWrap}>
+                  <Text style={styles.ticketCardTitle}>
+                    Harga & Cara Beli Tiket Masuk
+                  </Text>
+                  <Text style={styles.ticketCardSubtitle}>
+                    Informasi resmi tarif & prosedur masuk
+                  </Text>
+                </View>
+              </View>
+
+              {gem.ticketPriceLabel ? (
+                <View style={styles.ticketPriceBanner}>
+                  <Text style={styles.ticketPriceEyebrow}>HARGA TIKET MASUK</Text>
+                  <Text style={styles.ticketPriceVal}>{gem.ticketPriceLabel}</Text>
+                </View>
+              ) : null}
+
+              {(gem.ticketPurchaseMethod || gem.ticketOpenHours) ? (
+                <View style={styles.ticketMetaBox}>
+                  {gem.ticketPurchaseMethod ? (
+                    <View style={styles.ticketMetaRow}>
+                      <View style={[styles.ticketMetaIconBox, styles.ticketMetaIconOcean]}>
+                        <Ionicons name="card-outline" size={14} color={Colors.ocean} />
+                      </View>
+                      <View style={styles.ticketMetaTextCol}>
+                        <Text style={styles.ticketMetaLabel}>Metode Pembelian</Text>
+                        <Text style={styles.ticketMetaValue}>
+                          {gem.ticketPurchaseMethod}
+                        </Text>
+                      </View>
+                    </View>
+                  ) : null}
+
+                  {gem.ticketPurchaseMethod && gem.ticketOpenHours ? (
+                    <View style={styles.ticketMetaDivider} />
+                  ) : null}
+
+                  {gem.ticketOpenHours ? (
+                    <View style={styles.ticketMetaRow}>
+                      <View style={[styles.ticketMetaIconBox, styles.ticketMetaIconAmber]}>
+                        <Feather name="clock" size={13} color="#B45309" />
+                      </View>
+                      <View style={styles.ticketMetaTextCol}>
+                        <Text style={styles.ticketMetaLabel}>Jam Operasional Loket</Text>
+                        <Text style={styles.ticketMetaValue}>{gem.ticketOpenHours}</Text>
+                      </View>
+                    </View>
+                  ) : null}
+                </View>
+              ) : null}
+
+              {gem.ticketPriceNote ? (
+                <View style={styles.ticketNoteBox}>
+                  <Feather
+                    name="info"
+                    size={14}
+                    color={Colors.ocean}
+                    style={styles.ticketNoteIcon}
+                  />
+                  <Text style={styles.ticketNoteText}>{gem.ticketPriceNote}</Text>
+                </View>
+              ) : null}
+
+              {gem.ticketPurchaseSteps && gem.ticketPurchaseSteps.length > 0 && (
+                <View style={styles.ticketStepsBox}>
+                  <Text style={styles.ticketStepsTitle}>Cara Pembelian Tiket</Text>
+                  {gem.ticketPurchaseSteps.map((step, idx) => (
+                    <View key={idx} style={styles.ticketStepRow}>
+                      <View style={styles.ticketStepBadge}>
+                        <Text style={styles.ticketStepBadgeText}>{idx + 1}</Text>
+                      </View>
+                      <Text style={styles.ticketStepText}>{step}</Text>
+                    </View>
+                  ))}
+                </View>
+              )}
+
+              {gem.ticketBookingUrl ? (
+                <Pressable
+                  onPress={async () => {
+                    const url = gem.ticketBookingUrl?.trim();
+                    if (!url) return;
+                    try {
+                      await Linking.openURL(url);
+                    } catch {
+                      Alert.alert(
+                        'Gagal Membuka Portal',
+                        `Tidak dapat membuka browser untuk tautan:\n${url}`
+                      );
+                    }
+                  }}
+                  style={({ pressed }) => [
+                    styles.ticketPortalBtn,
+                    pressed && { opacity: 0.88 },
+                  ]}>
+                  <Feather name="external-link" size={14} color="#FFF" />
+                  <Text style={styles.ticketPortalBtnText}>
+                    Buka Portal Booking Resmi
+                  </Text>
+                </Pressable>
+              ) : null}
+            </View>
+          )}
 
           {/* Live Weather from External API (Open-Meteo) */}
           <DestinationWeatherCard
@@ -553,7 +670,7 @@ export default function GemDetailScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: ThemePalette, darkMode: boolean) => StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: Colors.background,
@@ -585,7 +702,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: 'rgba(255, 255, 255, 0.92)',
+    backgroundColor: darkMode ? 'rgba(15, 23, 42, 0.86)' : 'rgba(255, 255, 255, 0.92)',
     alignItems: 'center',
     justifyContent: 'center',
     shadowColor: '#000',
@@ -660,11 +777,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 4,
     flex: 1,
+    paddingRight: 8,
+    minWidth: 0,
   },
   locationText: {
     fontSize: 13,
     color: Colors.textSecondary,
     fontWeight: '500',
+    flex: 1,
   },
   title: {
     fontSize: 22,
@@ -715,11 +835,11 @@ const styles = StyleSheet.create({
   bestTimeTitle: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#92400E',
+    color: darkMode ? Colors.accent : '#92400E',
   },
   bestTimeDesc: {
     fontSize: 13,
-    color: '#78350F',
+    color: darkMode ? Colors.text : '#78350F',
     marginTop: 2,
   },
   locationMapCard: {
@@ -1069,7 +1189,7 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: '#FEE2E2',
+    backgroundColor: Colors.dangerLight,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1145,5 +1265,199 @@ const styles = StyleSheet.create({
     color: '#FFF',
     fontSize: 12,
     fontWeight: '600',
+  },
+  // Official Ticket Info Card
+  ticketInfoCard: {
+    backgroundColor: Colors.surface,
+    borderRadius: 16,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    marginBottom: 20,
+    gap: 12,
+    elevation: 2,
+    shadowColor: Colors.shadow,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 1,
+    shadowRadius: 6,
+  },
+  ticketHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  ticketIconCircle: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: Colors.primaryLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+  },
+  ticketHeaderTextWrap: {
+    flex: 1,
+    minWidth: 0,
+  },
+  ticketCardTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+    color: Colors.text,
+    lineHeight: 20,
+  },
+  ticketCardSubtitle: {
+    fontSize: 11.5,
+    color: Colors.textSecondary,
+    marginTop: 2,
+  },
+  ticketPriceBanner: {
+    backgroundColor: darkMode ? Colors.primaryLight : '#FFF7F5',
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderWidth: 1,
+    borderColor: darkMode ? Colors.border : '#FADCD4',
+  },
+  ticketPriceEyebrow: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: darkMode ? Colors.textSecondary : Colors.primaryDark,
+    letterSpacing: 0.6,
+  },
+  ticketPriceVal: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: Colors.primary,
+    marginTop: 4,
+    lineHeight: 22,
+  },
+  ticketMetaBox: {
+    backgroundColor: Colors.surfaceSubtle,
+    borderRadius: 12,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: Colors.borderLight,
+    gap: 10,
+  },
+  ticketMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+  },
+  ticketMetaIconBox: {
+    width: 28,
+    height: 28,
+    borderRadius: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+    marginTop: 1,
+  },
+  ticketMetaIconOcean: {
+    backgroundColor: Colors.oceanLight,
+  },
+  ticketMetaIconAmber: {
+    backgroundColor: Colors.accentLight,
+  },
+  ticketMetaTextCol: {
+    flex: 1,
+    minWidth: 0,
+  },
+  ticketMetaLabel: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: Colors.textSecondary,
+    textTransform: 'uppercase',
+    letterSpacing: 0.3,
+  },
+  ticketMetaValue: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: Colors.text,
+    lineHeight: 18,
+    marginTop: 2,
+  },
+  ticketMetaDivider: {
+    height: 1,
+    backgroundColor: Colors.borderLight,
+  },
+  ticketNoteBox: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    backgroundColor: Colors.surfaceSubtle,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderWidth: 1,
+    borderColor: Colors.borderLight,
+    borderLeftWidth: 3,
+    borderLeftColor: Colors.ocean,
+  },
+  ticketNoteIcon: {
+    marginTop: 2,
+    flexShrink: 0,
+  },
+  ticketNoteText: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 12,
+    color: Colors.textSecondary,
+    lineHeight: 18,
+  },
+  ticketStepsBox: {
+    gap: 10,
+    paddingTop: 14,
+    marginTop: 2,
+    borderTopWidth: 1,
+    borderTopColor: Colors.borderLight,
+  },
+  ticketStepsTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: Colors.text,
+  },
+  ticketStepRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+  },
+  ticketStepBadge: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: Colors.primaryLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexShrink: 0,
+    marginTop: 1,
+  },
+  ticketStepBadgeText: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: Colors.primary,
+  },
+  ticketStepText: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 12.5,
+    color: Colors.text,
+    lineHeight: 19,
+  },
+  ticketPortalBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: Colors.primary,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    borderRadius: 12,
+    marginTop: 4,
+  },
+  ticketPortalBtnText: {
+    color: '#FFF',
+    fontSize: 13,
+    fontWeight: '700',
   },
 });

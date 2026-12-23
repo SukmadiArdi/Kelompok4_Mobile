@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -10,9 +10,10 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons, Feather, MaterialCommunityIcons } from '@expo/vector-icons';
-import { router } from 'expo-router';
+import { router, useScrollToTop } from 'expo-router';
 import { useColorScheme } from '@/components/useColorScheme';
-import { Colors, getThemeColors, isDarkTheme } from '@/src/constants/Theme';
+import { getThemeColors, isDarkTheme } from '@/src/constants/Theme';
+import type { ThemePalette } from '@/src/hooks/useAppTheme';
 import { useApp } from '@/src/context/AppContext';
 import { useAuth } from '@/src/context/AuthContext';
 import { Header } from '@/src/components/common/Header';
@@ -29,7 +30,8 @@ import {
 import { DestinationWeatherCard } from '@/src/components/weather/DestinationWeatherCard';
 import { getWeatherDestinations } from '@/src/services/weatherService';
 import { useTabBarBottomOffset } from '@/src/components/navigation/CustomTabBar';
-import { Experience } from '@/src/types';
+import { useLokaltripLocation } from '@/hooks/useLokaltripLocation';
+import { Experience, NusantaraDestinationPoint } from '@/src/types';
 import { externalStyles } from '@/src/constants/styles';
 
 // =========================================================================
@@ -55,17 +57,52 @@ export default function HomeScreen() {
     userPreferences,
   } = useApp();
   const { user, isAuthenticated } = useAuth();
+  const gps = useLokaltripLocation();
   const weatherDestinations = useMemo(() => getWeatherDestinations(gems), [gems]);
 
-  const themeColors = getThemeColors(userPreferences.theme, systemScheme);
+  // Titik cuaca lokasi terkini (dibulatkan ke 2 desimal ~1,1 km agar tidak spam API saat GPS bergeser kecil)
+  const currentWeatherLocation = useMemo<NusantaraDestinationPoint | null>(() => {
+    if (!gps.location) return null;
+    const roundedLat = Number(gps.location.latitude.toFixed(2));
+    const roundedLng = Number(gps.location.longitude.toFixed(2));
+    let label = 'Lokasi Saya';
+    if (
+      gps.address &&
+      !gps.address.startsWith('Alamat ') &&
+      !gps.address.startsWith('Gagal ')
+    ) {
+      const parts = gps.address
+        .split(',')
+        .map((p) => p.trim())
+        .filter(Boolean);
+      // Ambil nama kota / kecamatan paling informatif (biasanya komponen ke-2 dari belakang)
+      label = parts.length >= 2 ? parts[parts.length - 2] : parts[0];
+    }
+    return {
+      id: 'current-gps-location',
+      name: label,
+      region: 'Lokasi Terkini',
+      lat: roundedLat,
+      lng: roundedLng,
+    };
+  }, [gps.location, gps.address]);
+
+  const themeColors = useMemo(
+    () => getThemeColors(userPreferences.theme, systemScheme),
+    [userPreferences.theme, systemScheme]
+  );
+  const Colors = themeColors;
   const darkMode = isDarkTheme(userPreferences.theme, systemScheme);
+  const styles = useMemo(() => createStyles(themeColors, darkMode), [themeColors, darkMode]);
   const tabBarOffset = useTabBarBottomOffset();
+  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  useScrollToTop(scrollRef);
 
   const [search, setSearch] = useState('');
   const [selectedExpForBooking, setSelectedExpForBooking] = useState<Experience | null>(null);
 
   const handleRefresh = async () => {
-    await refreshApiData();
+    await Promise.all([refreshApiData(), gps.refreshLocation()]);
   };
 
   const quickStats: QuickStatItem[] = [
@@ -144,6 +181,7 @@ export default function HomeScreen() {
       <Header showProfile={false} />
       
       <ScrollView
+        ref={scrollRef}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         refreshControl={
@@ -285,7 +323,10 @@ export default function HomeScreen() {
               onPress={() => router.push('/experiences')}
               style={({ pressed }) => [
                 styles.featureCard,
-                { backgroundColor: '#FFF5F2', borderColor: '#FCD8CF' },
+                {
+                  backgroundColor: darkMode ? Colors.primaryLight : '#FFF5F2',
+                  borderColor: darkMode ? Colors.border : '#FCD8CF',
+                },
                 pressed && styles.cardPressed,
               ]}>
               <View style={[styles.featureIconBox, { backgroundColor: Colors.primary }]}>
@@ -308,7 +349,10 @@ export default function HomeScreen() {
               onPress={() => router.push('/map')}
               style={({ pressed }) => [
                 styles.featureCard,
-                { backgroundColor: '#F0F9F4', borderColor: '#CDEBD7' },
+                {
+                  backgroundColor: darkMode ? Colors.secondaryLight : '#F0F9F4',
+                  borderColor: darkMode ? Colors.border : '#CDEBD7',
+                },
                 pressed && styles.cardPressed,
               ]}>
               <View style={[styles.featureIconBox, { backgroundColor: Colors.secondary }]}>
@@ -331,7 +375,10 @@ export default function HomeScreen() {
               onPress={() => router.push('/store')}
               style={({ pressed }) => [
                 styles.featureCard,
-                { backgroundColor: '#FEF9EE', borderColor: '#FCE7BD' },
+                {
+                  backgroundColor: darkMode ? Colors.accentLight : '#FEF9EE',
+                  borderColor: darkMode ? Colors.border : '#FCE7BD',
+                },
                 pressed && styles.cardPressed,
               ]}>
               <View style={[styles.featureIconBox, { backgroundColor: Colors.accent }]}>
@@ -342,22 +389,26 @@ export default function HomeScreen() {
                 Marketplace kerajinan & cerita maestro pengrajin
               </Text>
               <View style={styles.featureBadgeRow}>
-                <Text style={[styles.featureLink, { color: '#B45309' }]}>
+                <Text style={[styles.featureLink, { color: darkMode ? Colors.accent : '#B45309' }]}>
                   Belanja Karya
                 </Text>
-                <Feather name="arrow-right" size={12} color="#B45309" />
+                <Feather name="arrow-right" size={12} color={darkMode ? Colors.accent : '#B45309'} />
               </View>
             </Pressable>
           </View>
         </View>
 
-        {/* Live Weather Widget (Modul 3: External API + Interface + Promise/Async) */}
-        <DestinationWeatherCard destinations={weatherDestinations} />
+        {/* Live Weather Widget (Modul 3: External API + GPS Lokasi Terkini) */}
+        <DestinationWeatherCard
+          destinations={weatherDestinations}
+          currentLocation={currentWeatherLocation}
+          onRequestCurrentLocation={gps.refreshLocation}
+        />
 
         {/* Section 1: Booking Experience Highlights */}
         <View style={styles.sectionContainer}>
           <View style={styles.sectionHeader}>
-            <View>
+            <View style={{ flex: 1, paddingRight: 12 }}>
               <Text style={styles.sectionTitle}>Wisata Budaya & Workshop</Text>
               <Text style={styles.sectionSubtitle}>
                 Pengalaman otentik didampingi pemandu berlisensi
@@ -405,7 +456,7 @@ export default function HomeScreen() {
         {/* Section 2: Hidden Gems Highlights */}
         <View style={styles.sectionContainer}>
           <View style={styles.sectionHeader}>
-            <View>
+            <View style={{ flex: 1, paddingRight: 12 }}>
               <Text style={styles.sectionTitle}>Permata Tersembunyi</Text>
               <Text style={styles.sectionSubtitle}>
                 Spot magis nusantara dengan review komunitas
@@ -448,7 +499,7 @@ export default function HomeScreen() {
         {/* Section 3: Artisan Store Highlights */}
         <View style={styles.sectionContainer}>
           <View style={styles.sectionHeader}>
-            <View>
+            <View style={{ flex: 1, paddingRight: 12 }}>
               <Text style={styles.sectionTitle}>Karya Seni Pengrajin Lokal</Text>
               <Text style={styles.sectionSubtitle}>
                 Kerajinan otentik langsung dari desa budaya
@@ -512,7 +563,7 @@ export default function HomeScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: ThemePalette, darkMode: boolean) => StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: Colors.background,
@@ -592,7 +643,7 @@ const styles = StyleSheet.create({
   },
   heroCard: {
     marginHorizontal: 20,
-    backgroundColor: Colors.secondary,
+    backgroundColor: darkMode ? '#14392C' : Colors.secondary,
     borderRadius: 20,
     padding: 20,
     flexDirection: 'row',
@@ -796,11 +847,11 @@ const styles = StyleSheet.create({
     marginHorizontal: 20,
     marginTop: 6,
     marginBottom: 20,
-    backgroundColor: '#F0F9FF',
+    backgroundColor: Colors.oceanLight,
     borderRadius: 16,
     padding: 16,
     borderWidth: 1,
-    borderColor: '#BAE6FD',
+    borderColor: darkMode ? Colors.border : '#BAE6FD',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -820,7 +871,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 12,
-    backgroundColor: '#E0F2FE',
+    backgroundColor: darkMode ? Colors.surface : '#E0F2FE',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -833,8 +884,8 @@ const styles = StyleSheet.create({
   sensorTagText: {
     fontSize: 10,
     fontWeight: '800',
-    color: '#0284C7',
-    backgroundColor: '#E0F2FE',
+    color: Colors.ocean,
+    backgroundColor: darkMode ? Colors.surface : '#E0F2FE',
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 4,
@@ -842,7 +893,7 @@ const styles = StyleSheet.create({
   sensorSubTag: {
     fontSize: 9,
     fontWeight: '700',
-    color: '#0369A1',
+    color: Colors.ocean,
     letterSpacing: 0.5,
   },
   sensorBannerTitle: {

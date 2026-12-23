@@ -18,82 +18,100 @@ class NetworkService {
     isInternetReachable: true,
     isOnline: true,
   };
+  private lastCheckAt = 0;
+  private inflightCheck: Promise<NetworkStatus> | null = null;
 
   /**
-   * Memeriksa konektivitas internet secara aktual
+   * Memeriksa konektivitas internet secara aktual (dengan deduplikasi & cache singkat 2 detik)
    */
-  async checkConnection(): Promise<NetworkStatus> {
-    try {
-      // Pada Web (Chrome/Brave/Edge), ping lintas-domain (clients3.google.com) diblokir oleh CORS / Shields.
-      // Gunakan status navigator.onLine agar akurat tanpa false-offline di browser.
-      if (Platform.OS === 'web') {
-        const webOnline = typeof navigator !== 'undefined' ? navigator.onLine : true;
-        const webStatus: NetworkStatus = {
-          isConnected: webOnline,
-          isInternetReachable: webOnline,
-          isOnline: webOnline,
-        };
-        this.currentStatus = webStatus;
-        return webStatus;
-      }
-
-      const state = await Network.getNetworkStateAsync();
-      const isConnected = !!state.isConnected;
-      const isReachable = state.isInternetReachable !== false;
-
-      // Jika secara native terputus (airplane mode / wifi mati), langsung set offline
-      if (!isConnected || !isReachable || state.type === Network.NetworkStateType.NONE) {
-        const offlineStatus: NetworkStatus = {
-          isConnected: false,
-          isInternetReachable: false,
-          isOnline: false,
-        };
-        this.currentStatus = offlineStatus;
-        return offlineStatus;
-      }
-
-      // Verifikasi konektivitas internet aktif (Ping cepat ke public endpoint)
-      let isReallyOnline = true;
-      try {
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 2500);
-
-        // Menggunakan endpoint generate_204 standar Android/iOS yang cepat dan hemat bandwidth
-        const pingResp = await fetch('https://clients3.google.com/generate_204', {
-          method: 'HEAD',
-          signal: controller.signal,
-        });
-        clearTimeout(timeout);
-        isReallyOnline = pingResp.status >= 200 && pingResp.status < 400;
-      } catch {
-        // Fallback coba ping ke endpoint Supabase project
-        try {
-          const controller2 = new AbortController();
-          const timeout2 = setTimeout(() => controller2.abort(), 2000);
-          const sbUrl =
-            (process.env.EXPO_PUBLIC_SUPABASE_URL || 'https://mxhldrdfsofbifxgwrht.supabase.co').replace(/\/+$/, '') +
-            '/auth/v1/health';
-
-          const sbResp = await fetch(sbUrl, { method: 'GET', signal: controller2.signal });
-          clearTimeout(timeout2);
-          isReallyOnline = sbResp.status < 500;
-        } catch {
-          isReallyOnline = false;
-        }
-      }
-
-      const status: NetworkStatus = {
-        isConnected: true,
-        isInternetReachable: isReallyOnline,
-        isOnline: isReallyOnline,
-      };
-
-      this.currentStatus = status;
-      return status;
-    } catch (e) {
-      console.warn('[NetworkService] Gagal memeriksa status jaringan:', e);
+  async checkConnection(force = false): Promise<NetworkStatus> {
+    const now = Date.now();
+    if (!force && this.inflightCheck) {
+      return this.inflightCheck;
+    }
+    if (!force && now - this.lastCheckAt < 2000) {
       return this.currentStatus;
     }
+
+    const run = (async (): Promise<NetworkStatus> => {
+      try {
+        if (Platform.OS === 'web') {
+          const webOnline = typeof navigator !== 'undefined' ? navigator.onLine : true;
+          const webStatus: NetworkStatus = {
+            isConnected: webOnline,
+            isInternetReachable: webOnline,
+            isOnline: webOnline,
+          };
+          this.currentStatus = webStatus;
+          this.lastCheckAt = Date.now();
+          return webStatus;
+        }
+
+        const state = await Network.getNetworkStateAsync();
+        const isConnected = !!state.isConnected;
+        const isReachable = state.isInternetReachable !== false;
+
+        if (!isConnected || !isReachable || state.type === Network.NetworkStateType.NONE) {
+          const offlineStatus: NetworkStatus = {
+            isConnected: false,
+            isInternetReachable: false,
+            isOnline: false,
+          };
+          this.currentStatus = offlineStatus;
+          this.lastCheckAt = Date.now();
+          return offlineStatus;
+        }
+
+        let isReallyOnline = true;
+        try {
+          const controller = new AbortController();
+          const timeout = setTimeout(() => controller.abort(), 2500);
+
+          const pingResp = await fetch('https://clients3.google.com/generate_204', {
+            method: 'HEAD',
+            signal: controller.signal,
+          });
+          clearTimeout(timeout);
+          isReallyOnline = pingResp.status >= 200 && pingResp.status < 400;
+        } catch {
+          const sbBase = process.env.EXPO_PUBLIC_SUPABASE_URL?.replace(/\/+$/, '');
+          if (sbBase) {
+            try {
+              const controller2 = new AbortController();
+              const timeout2 = setTimeout(() => controller2.abort(), 2000);
+              const sbResp = await fetch(`${sbBase}/auth/v1/health`, {
+                method: 'GET',
+                signal: controller2.signal,
+              });
+              clearTimeout(timeout2);
+              isReallyOnline = sbResp.status < 500;
+            } catch {
+              isReallyOnline = false;
+            }
+          } else {
+            isReallyOnline = false;
+          }
+        }
+
+        const status: NetworkStatus = {
+          isConnected: true,
+          isInternetReachable: isReallyOnline,
+          isOnline: isReallyOnline,
+        };
+
+        this.currentStatus = status;
+        this.lastCheckAt = Date.now();
+        return status;
+      } catch (e) {
+        console.warn('[NetworkService] Gagal memeriksa status jaringan:', e);
+        return this.currentStatus;
+      } finally {
+        this.inflightCheck = null;
+      }
+    })();
+
+    this.inflightCheck = run;
+    return run;
   }
 
   /**

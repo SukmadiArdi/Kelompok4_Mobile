@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -9,7 +9,7 @@ import {
   StyleProp,
 } from 'react-native';
 import { Ionicons, Feather } from '@expo/vector-icons';
-import { Colors } from '@/src/constants/Theme';
+import { useAppTheme, ThemePalette } from '@/src/hooks/useAppTheme';
 import type { UseLokaltripLocationReturn } from '@/hooks/useLokaltripLocation';
 
 export interface LocationInfoCardProps {
@@ -36,7 +36,9 @@ export function LocationInfoCard({
   title = 'Lokasi GPS & Geocoding',
   defaultExpanded = false,
 }: LocationInfoCardProps) {
-  const { location, accuracy, address, loading, error, refreshLocation } = gps;
+  const { colors: Colors, darkMode } = useAppTheme();
+  const styles = useMemo(() => createStyles(Colors, darkMode), [Colors, darkMode]);
+  const { location, accuracy, address, loading, error, isTracking, refreshLocation } = gps;
 
   const [isExpanded, setIsExpanded] = useState(defaultExpanded);
 
@@ -91,7 +93,7 @@ export function LocationInfoCard({
                 error ? styles.statusTextError : styles.statusTextActive,
               ]}
             >
-              {error ? 'GPS OFFLINE' : loading ? 'MENCARI...' : 'GPS AKTIF'}
+              {error ? 'GPS OFFLINE' : loading ? 'MENCARI...' : isTracking ? 'GPS LIVE' : 'GPS AKTIF'}
             </Text>
           </View>
 
@@ -240,7 +242,7 @@ export function LocationInfoCard({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: ThemePalette, darkMode: boolean) => StyleSheet.create({
   card: {
     backgroundColor: Colors.surface,
     borderRadius: 16,
@@ -297,7 +299,7 @@ const styles = StyleSheet.create({
     width: 22,
     height: 22,
     borderRadius: 11,
-    backgroundColor: '#F1F5F9',
+    backgroundColor: Colors.surfaceSubtle,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -310,7 +312,7 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   statusBadgeActive: {
-    backgroundColor: '#E8F5EE',
+    backgroundColor: Colors.secondaryLight,
   },
   statusBadgeError: {
     backgroundColor: Colors.dangerLight,
@@ -345,7 +347,7 @@ const styles = StyleSheet.create({
     marginTop: 10,
     paddingTop: 8,
     borderTopWidth: 1,
-    borderTopColor: '#F8FAFC',
+    borderTopColor: Colors.borderLight,
     gap: 8,
   },
   compactInfoCol: {
@@ -384,9 +386,9 @@ const styles = StyleSheet.create({
   // Error Box
   errorBox: {
     flexDirection: 'row',
-    backgroundColor: '#FEF2F2',
+    backgroundColor: Colors.dangerLight,
     borderWidth: 1,
-    borderColor: '#FECACA',
+    borderColor: darkMode ? '#5B2226' : '#FECACA',
     borderRadius: 10,
     padding: 10,
     marginTop: 10,
@@ -404,7 +406,7 @@ const styles = StyleSheet.create({
   },
   errorDesc: {
     fontSize: 11,
-    color: '#991B1B',
+    color: darkMode ? Colors.textSecondary : '#991B1B',
     lineHeight: 15,
   },
   // Loading Container
@@ -443,8 +445,8 @@ const styles = StyleSheet.create({
     borderColor: Colors.border,
   },
   accuracyBox: {
-    backgroundColor: '#F0F9FF',
-    borderColor: '#BAE6FD',
+    backgroundColor: Colors.oceanLight,
+    borderColor: darkMode ? '#1E3A5F' : '#BAE6FD',
   },
   coordLabel: {
     fontSize: 8.5,
@@ -469,11 +471,11 @@ const styles = StyleSheet.create({
     color: Colors.ocean,
   },
   addressContainer: {
-    backgroundColor: '#FFFDF9',
+    backgroundColor: darkMode ? Colors.surfaceSubtle : '#FFFDF9',
     borderRadius: 12,
     padding: 11,
     borderWidth: 1,
-    borderColor: '#FCE7BD',
+    borderColor: darkMode ? Colors.border : '#FCE7BD',
   },
   addressHeaderRow: {
     flexDirection: 'row',
@@ -484,7 +486,7 @@ const styles = StyleSheet.create({
   addressHeaderTitle: {
     fontSize: 11.5,
     fontWeight: '700',
-    color: Colors.primaryDark,
+    color: Colors.primary,
   },
   addressText: {
     fontSize: 12.5,

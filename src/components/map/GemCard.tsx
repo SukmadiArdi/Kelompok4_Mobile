@@ -1,12 +1,13 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { View, Text, StyleSheet, Image, Pressable } from 'react-native';
 import { Ionicons, Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { HiddenGem } from '../../types';
-import { Colors } from '../../constants/Theme';
+import { useAppTheme, ThemePalette } from '../../hooks/useAppTheme';
 import { useApp } from '../../context/AppContext';
 
 import { openDirections } from '../../utils/mapUtils';
+import { getRemoteImageSource } from '../../utils/imageSource';
 
 interface GemCardProps {
   gem: HiddenGem;
@@ -19,11 +20,13 @@ const FALLBACK_GEM_IMAGE =
 const FALLBACK_CONTRIBUTOR_AVATAR =
   'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=200&auto=format&fit=crop&q=80';
 
-export const GemCard: React.FC<GemCardProps> = ({
+const GemCardComponent: React.FC<GemCardProps> = ({
   gem,
   horizontal = false,
   onViewOnMap,
 }) => {
+  const { colors: Colors, darkMode } = useAppTheme();
+  const styles = useMemo(() => createStyles(Colors, darkMode), [Colors, darkMode]);
   const { savedGemIds, toggleBookmarkGem } = useApp();
   const [imageError, setImageError] = React.useState(false);
   const isBookmarked = savedGemIds.includes(gem.id);
@@ -31,11 +34,11 @@ export const GemCard: React.FC<GemCardProps> = ({
   const getDifficultyColor = (diff?: string) => {
     switch (diff) {
       case 'Mudah':
-        return { bg: '#E8F5EE', text: '#1B4931' };
+        return { bg: darkMode ? '#123328' : '#E8F5EE', text: darkMode ? '#6EE7B7' : '#1B4931' };
       case 'Sedang':
-        return { bg: '#FEF3C7', text: '#B45309' };
+        return { bg: darkMode ? '#362B12' : '#FEF3C7', text: darkMode ? '#FCD34D' : '#B45309' };
       case 'Menantang':
-        return { bg: '#FEE2E2', text: '#B91C1C' };
+        return { bg: darkMode ? '#3B181A' : '#FEE2E2', text: darkMode ? '#FCA5A5' : '#B91C1C' };
       default:
         return { bg: Colors.surfaceSubtle, text: Colors.text };
     }
@@ -73,7 +76,7 @@ export const GemCard: React.FC<GemCardProps> = ({
         ]}>
         <View style={styles.horizontalImageContainer}>
           <Image
-            source={{ uri: displayImage }}
+            source={getRemoteImageSource(displayImage)}
             style={styles.horizontalImage}
             resizeMode="cover"
             onError={() => setImageError(true)}
@@ -81,6 +84,7 @@ export const GemCard: React.FC<GemCardProps> = ({
           <View
             style={[
               styles.difficultyBadge,
+              styles.horizontalDifficultyBadge,
               { backgroundColor: diffColor.bg },
             ]}>
             <Text style={[styles.difficultyText, { color: diffColor.text }]}>
@@ -122,7 +126,7 @@ export const GemCard: React.FC<GemCardProps> = ({
       style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}>
       <View style={styles.imageContainer}>
         <Image
-          source={{ uri: displayImage }}
+          source={getRemoteImageSource(displayImage)}
           style={styles.image}
           resizeMode="cover"
           onError={() => setImageError(true)}
@@ -196,6 +200,15 @@ export const GemCard: React.FC<GemCardProps> = ({
           </Text>
         </View>
 
+        {gem.ticketPriceLabel ? (
+          <View style={styles.ticketSummaryPill}>
+            <Ionicons name="ticket-outline" size={13} color={Colors.secondary} />
+            <Text style={styles.ticketSummaryText} numberOfLines={1}>
+              Tiket: {gem.ticketPriceLabel}
+            </Text>
+          </View>
+        ) : null}
+
         {/* Card Actions: Lihat di Peta & Petunjuk Arah */}
         <View style={styles.cardActionsRow}>
           {onViewOnMap && (
@@ -229,9 +242,13 @@ export const GemCard: React.FC<GemCardProps> = ({
                 style={styles.contributorAvatar}
                 resizeMode="cover"
               />
-              <View>
-                <Text style={styles.contributorName}>{contributorName}</Text>
-                <Text style={styles.contributorDate}>{contributorBadge}</Text>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={styles.contributorName} numberOfLines={1}>
+                  {contributorName}
+                </Text>
+                <Text style={styles.contributorDate} numberOfLines={1}>
+                  {contributorBadge}
+                </Text>
               </View>
             </View>
           )}
@@ -252,7 +269,7 @@ export const GemCard: React.FC<GemCardProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: ThemePalette, darkMode: boolean) => StyleSheet.create({
   card: {
     backgroundColor: Colors.surface,
     borderRadius: 18,
@@ -286,7 +303,10 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 12,
     left: 12,
+    right: 56,
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
     gap: 6,
   },
   categoryBadge: {
@@ -341,6 +361,7 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: Colors.textSecondary,
     fontWeight: '500',
+    flex: 1,
   },
   title: {
     fontSize: 16,
@@ -362,9 +383,9 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   activityChip: {
-    backgroundColor: '#EFF6FF',
+    backgroundColor: Colors.oceanLight,
     borderWidth: 1,
-    borderColor: '#BFDBFE',
+    borderColor: darkMode ? '#1E3A5F' : '#BFDBFE',
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 8,
@@ -372,7 +393,7 @@ const styles = StyleSheet.create({
   activityChipText: {
     fontSize: 10.5,
     fontWeight: '700',
-    color: '#1D4ED8',
+    color: Colors.ocean,
   },
   bestTimePill: {
     flexDirection: 'row',
@@ -384,16 +405,37 @@ const styles = StyleSheet.create({
     gap: 6,
     marginBottom: 14,
     alignSelf: 'flex-start',
+    maxWidth: '100%',
   },
   bestTimeText: {
     fontSize: 11,
     fontWeight: '600',
     color: '#92400E',
+    flexShrink: 1,
+  },
+  ticketSummaryPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Colors.secondaryLight,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    gap: 6,
+    marginBottom: 10,
+    alignSelf: 'flex-start',
+    maxWidth: '100%',
+  },
+  ticketSummaryText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: Colors.secondary,
+    flexShrink: 1,
   },
   footerRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 10,
     paddingTop: 12,
     borderTopWidth: 1,
     borderTopColor: Colors.borderLight,
@@ -402,6 +444,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+    flex: 1,
+    minWidth: 0,
   },
   contributorAvatar: {
     width: 28,
@@ -452,6 +496,13 @@ const styles = StyleSheet.create({
     width: '100%',
     height: 130,
     position: 'relative',
+    overflow: 'hidden',
+    backgroundColor: Colors.surfaceSubtle,
+  },
+  horizontalDifficultyBadge: {
+    position: 'absolute',
+    top: 10,
+    left: 10,
   },
   horizontalImage: {
     width: '100%',
@@ -486,6 +537,7 @@ const styles = StyleSheet.create({
   },
   cardActionsRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: 8,
     marginVertical: 10,
@@ -523,5 +575,8 @@ const styles = StyleSheet.create({
     color: Colors.primary,
   },
 });
+
+export const GemCard = React.memo(GemCardComponent);
+GemCard.displayName = 'GemCard';
 
 export default GemCard;

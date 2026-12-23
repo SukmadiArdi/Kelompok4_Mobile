@@ -1,10 +1,11 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { View, Text, StyleSheet, Image, Pressable } from 'react-native';
 import { Ionicons, Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { ArtisanProduct } from '../../types';
-import { Colors } from '../../constants/Theme';
+import { useAppTheme, ThemePalette } from '../../hooks/useAppTheme';
 import { useApp } from '../../context/AppContext';
+import { getRemoteImageSource } from '../../utils/imageSource';
 
 interface ProductCardProps {
   product: ArtisanProduct;
@@ -16,10 +17,12 @@ const FALLBACK_PRODUCT_IMAGE =
 const FALLBACK_ARTISAN_AVATAR =
   'https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=200&auto=format&fit=crop&q=80';
 
-export const ProductCard: React.FC<ProductCardProps> = ({
+const ProductCardComponent: React.FC<ProductCardProps> = ({
   product,
   horizontal = false,
 }) => {
+  const { colors: Colors } = useAppTheme();
+  const styles = useMemo(() => createStyles(Colors), [Colors]);
   const { addToCart, favoriteProductIds, toggleFavoriteProduct } = useApp();
   const [imageError, setImageError] = React.useState(false);
   const isFavorite = favoriteProductIds.includes(product.id);
@@ -62,7 +65,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         ]}>
         <View style={styles.horizontalImageContainer}>
           <Image
-            source={{ uri: displayImage }}
+            source={getRemoteImageSource(displayImage)}
             style={styles.horizontalImage}
             onError={() => setImageError(true)}
           />
@@ -89,7 +92,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           )}
 
           <View style={styles.horizontalFooter}>
-            <Text style={styles.priceText}>{formatPrice(product.price)}</Text>
+            <Text style={[styles.priceText, { flex: 1, paddingRight: 6 }]} numberOfLines={1}>
+              {formatPrice(product.price)}
+            </Text>
             <Pressable
               onPress={handleAddToCart}
               style={({ pressed }) => [
@@ -111,7 +116,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
       style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}>
       <View style={styles.imageContainer}>
         <Image
-          source={{ uri: displayImage }}
+          source={getRemoteImageSource(displayImage)}
           style={styles.image}
           onError={() => setImageError(true)}
         />
@@ -120,7 +125,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         {product.artisan && (
           <View style={styles.villageBadge}>
             <Ionicons name="location-sharp" size={11} color="#FFF" />
-            <Text style={styles.villageText}>
+            <Text style={styles.villageText} numberOfLines={1}>
               {artisanVillage}, {artisanCity}
             </Text>
           </View>
@@ -147,7 +152,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({
 
       <View style={styles.content}>
         <View style={styles.categoryRow}>
-          <Text style={styles.categoryText}>{prodCategory}</Text>
+          <Text style={styles.categoryText} numberOfLines={1}>
+            {prodCategory}
+          </Text>
           <View style={styles.ratingRow}>
             <Ionicons name="star" size={11} color={Colors.accent} />
             <Text style={styles.ratingText}>{prodRating}</Text>
@@ -165,7 +172,9 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             <Image source={{ uri: artisanAvatar }} style={styles.artisanAvatar} />
             <View style={styles.artisanInfo}>
               <View style={styles.artisanTitleRow}>
-                <Text style={styles.artisanName}>{artisanName}</Text>
+                <Text style={styles.artisanName} numberOfLines={1}>
+                  {artisanName}
+                </Text>
                 {product.artisan.verified && (
                   <MaterialCommunityIcons name="check-decagram" size={12} color={Colors.ocean} />
                 )}
@@ -203,7 +212,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (Colors: ThemePalette) => StyleSheet.create({
   card: {
     backgroundColor: Colors.surface,
     borderRadius: 18,
@@ -237,6 +246,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: 10,
     left: 10,
+    maxWidth: '88%',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
@@ -249,6 +259,7 @@ const styles = StyleSheet.create({
     color: '#FFF',
     fontSize: 10,
     fontWeight: '600',
+    flexShrink: 1,
   },
   favBtn: {
     position: 'absolute',
@@ -276,12 +287,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 8,
     marginBottom: 6,
   },
   categoryText: {
     fontSize: 11,
     color: Colors.primary,
     fontWeight: '700',
+    flex: 1,
   },
   ratingRow: {
     flexDirection: 'row',
@@ -330,6 +343,7 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '700',
     color: Colors.text,
+    flexShrink: 1,
   },
   artisanCraft: {
     fontSize: 10,
@@ -387,6 +401,8 @@ const styles = StyleSheet.create({
     width: '100%',
     height: 120,
     position: 'relative',
+    overflow: 'hidden',
+    backgroundColor: Colors.surfaceSubtle,
   },
   horizontalImage: {
     width: '100%',
@@ -423,5 +439,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
 });
+
+export const ProductCard = React.memo(ProductCardComponent);
+ProductCard.displayName = 'ProductCard';
 
 export default ProductCard;
