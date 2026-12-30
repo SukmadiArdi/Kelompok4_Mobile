@@ -6,7 +6,15 @@ node_modules/
 .expo
 .expo/*
 dist/
+build/
 web-build/
+
+# Binary Releases (upload app.apk & web-dist.zip ke GitHub Releases, bukan git push!)
+*.apk
+*.aab
+*.ipa
+*.log
+web-dist.zip
 
 # Native
 /ios/

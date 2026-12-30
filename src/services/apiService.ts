@@ -18,6 +18,11 @@
 import * as SecureStore from 'expo-secure-store';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 import { Experience, HiddenGem, ArtisanProduct, Booking } from '../types';
+import {
+  SEED_EXPERIENCES,
+  SEED_HIDDEN_GEMS,
+  SEED_ARTISAN_PRODUCTS,
+} from '../data/seed';
 
 // Mengambil Base URL dari environment variable (.env)
 declare const process: { env: Record<string, string | undefined> };
@@ -761,7 +766,7 @@ export async function fetchExperiencesApi(): Promise<ApiFetchResult<Experience[]
       tableName: 'experiences',
       endpoint: '/experiences',
       mapper: mapDtoToExperience,
-      fallbackData: [],
+      fallbackData: SEED_EXPERIENCES,
       label: 'fetchExperiencesApi',
     }),
     fetchExperienceCraftLinksMap(),
@@ -786,7 +791,7 @@ export async function fetchHiddenGemsApi(): Promise<ApiFetchResult<HiddenGem[]>>
     tableName: 'gems',
     endpoint: '/gems',
     mapper: mapDtoToHiddenGem,
-    fallbackData: [],
+    fallbackData: SEED_HIDDEN_GEMS,
     label: 'fetchHiddenGemsApi',
   });
 }
@@ -799,7 +804,7 @@ export async function fetchArtisanProductsApi(): Promise<ApiFetchResult<ArtisanP
     tableName: 'products',
     endpoint: '/products',
     mapper: mapDtoToArtisanProduct,
-    fallbackData: [],
+    fallbackData: SEED_ARTISAN_PRODUCTS,
     label: 'fetchArtisanProductsApi',
   });
 }
@@ -881,7 +886,7 @@ export async function getExperienceById(id: string): Promise<Experience | undefi
     tableName: 'experiences',
     endpoint: '/experiences',
     mapper: mapDtoToExperience,
-    fallbackData: [],
+    fallbackData: SEED_EXPERIENCES,
     label: 'getExperienceById',
   });
 }
@@ -904,7 +909,7 @@ export async function getHiddenGemById(id: string): Promise<HiddenGem | undefine
     tableName: 'gems',
     endpoint: '/gems',
     mapper: mapDtoToHiddenGem,
-    fallbackData: [],
+    fallbackData: SEED_HIDDEN_GEMS,
     label: 'getHiddenGemById',
   });
 }
@@ -927,7 +932,7 @@ export async function getArtisanProductById(id: string): Promise<ArtisanProduct 
     tableName: 'products',
     endpoint: '/products',
     mapper: mapDtoToArtisanProduct,
-    fallbackData: [],
+    fallbackData: SEED_ARTISAN_PRODUCTS,
     label: 'getArtisanProductById',
   });
 }

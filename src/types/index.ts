@@ -183,7 +183,7 @@ export interface User {
   avatar?: string;
   bio?: string;
   badge?: string;
-  role?: 'traveler' | 'artisan' | 'guide';
+  role?: 'traveler' | 'artisan' | 'guide' | 'admin';
   createdAt: string;
   provider: 'local' | 'supabase' | 'firebase';
 }

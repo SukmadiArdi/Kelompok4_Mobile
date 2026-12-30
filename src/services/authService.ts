@@ -93,6 +93,25 @@ export const DEFAULT_DEMO_USER: User = {
   provider: 'local',
 };
 
+// Default Demo Admin / Kurator LokalTrip
+export const DEFAULT_DEMO_ADMIN: User = {
+  id: 'admin-demo-01',
+  name: 'Admin Kurator LokalTrip',
+  email: 'admin@lokaltrip.id',
+  phone: '+62 811-2233-4455',
+  avatar: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=200&auto=format&fit=crop&q=80',
+  bio: 'Kurator destinasi budaya Nusantara & pengelola mitra UMKM pengrajin LokalTrip.',
+  badge: 'Admin & Kurator LokalTrip',
+  role: 'admin',
+  createdAt: '2024-01-10',
+  provider: 'local',
+};
+
+const BUILTIN_DEMO_CREDENTIALS: { user: User; password: string }[] = [
+  { user: DEFAULT_DEMO_USER, password: 'password123' },
+  { user: DEFAULT_DEMO_ADMIN, password: 'Demo1234!' },
+];
+
 /**
  * Salted hash function untuk mengamankan password mock agar tidak pernah
  * tersimpan dalam bentuk plain-text di AsyncStorage (Audit Keamanan Modul 4).
@@ -114,28 +133,21 @@ interface StoredUserAccount extends User {
 
 // Helper to get all registered accounts from local storage
 async function getStoredUsers(): Promise<StoredUserAccount[]> {
+  const defaultAccounts: StoredUserAccount[] = BUILTIN_DEMO_CREDENTIALS.map(({ user, password }) => ({
+    ...user,
+    passwordHash: hashPassword(password),
+  }));
   try {
     const raw = await AsyncStorage.getItem(USERS_DB_KEY);
     if (!raw) {
-      // Seed initial demo account (password di-hash, tidak plain text)
-      const initial: StoredUserAccount[] = [
-        {
-          ...DEFAULT_DEMO_USER,
-          passwordHash: hashPassword('password123'),
-        },
-      ];
-      await AsyncStorage.setItem(USERS_DB_KEY, JSON.stringify(initial));
-      return initial;
+      // Seed initial demo accounts (password di-hash, tidak plain text)
+      await AsyncStorage.setItem(USERS_DB_KEY, JSON.stringify(defaultAccounts));
+      return defaultAccounts;
     }
     return JSON.parse(raw);
   } catch (e) {
     console.warn('Failed to read users database:', e);
-    return [
-      {
-        ...DEFAULT_DEMO_USER,
-        passwordHash: hashPassword('password123'),
-      },
-    ];
+    return defaultAccounts;
   }
 }
 
@@ -200,6 +212,11 @@ class AuthService {
       return { success: false, message: 'Email dan password wajib diisi.' };
     }
 
+    const matchedDemo = BUILTIN_DEMO_CREDENTIALS.find(
+      (entry) =>
+        entry.user.email.toLowerCase() === cleanEmail && entry.password === cleanPass
+    );
+
     // 1. Coba Autentikasi Menggunakan Supabase Client
     try {
       const { data, error } = await supabase.auth.signInWithPassword({
@@ -217,8 +234,11 @@ class AuthService {
         await this.persistUserSession(supabaseUser);
         return { success: true, user: supabaseUser, access_token: accessToken };
       } else if (error && isSupabaseConfigured()) {
-        if (isNetworkFetchError(error.message)) {
-          console.warn('Supabase tidak dapat dijangkau (fallback ke akun lokal):', error.message);
+        if (isNetworkFetchError(error.message) || matchedDemo) {
+          console.warn(
+            'Supabase signIn fallback ke akun lokal/demo:',
+            error.message
+          );
         } else {
           console.warn('Supabase signInWithPassword gagal:', error.message);
           return { success: false, message: error.message };
@@ -332,13 +352,14 @@ class AuthService {
       return { success: true, user: safeUser, access_token: accessToken };
     }
 
-    // Khusus demo akun Arya Wibowo
-    if (cleanEmail === DEFAULT_DEMO_USER.email.toLowerCase() && cleanPass === 'password123') {
-      const accessToken = generateMockJwt(DEFAULT_DEMO_USER.id, DEFAULT_DEMO_USER.email);
+    // Khusus akun demo bawaan (User & Admin)
+    if (matchedDemo) {
+      const demoUser = matchedDemo.user;
+      const accessToken = generateMockJwt(demoUser.id, demoUser.email);
       console.log('Supabase JWT Token:', accessToken);
       await tokenStorage.saveToken(accessToken);
-      await this.persistUserSession(DEFAULT_DEMO_USER);
-      return { success: true, user: DEFAULT_DEMO_USER, access_token: accessToken };
+      await this.persistUserSession(demoUser);
+      return { success: true, user: demoUser, access_token: accessToken };
     }
 
     return {

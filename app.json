@@ -3,6 +3,7 @@
     "name": "LokalTrip",
     "slug": "lokaltrip",
     "version": "1.0.0",
+    "description": "Aplikasi wisata budaya Nusantara, peta interaktif hidden gems, dan marketplace kriya pengrajin lokal UMKM Indonesia.",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "lokaltrip",
