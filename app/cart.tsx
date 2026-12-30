@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  ActivityIndicator,
   View,
   Text,
   StyleSheet,
@@ -13,11 +14,29 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { Ionicons, Feather, MaterialCommunityIcons } from '@expo/vector-icons';
+import {
+  BorderRadius,
+  Spacing,
+  TouchTarget,
+  Typography,
+} from '@/src/constants/Theme';
 import { useAppTheme, ThemePalette } from '@/src/hooks/useAppTheme';
 import { useApp } from '@/src/context/AppContext';
+import { useAuth } from '@/src/context/AuthContext';
 import { Header } from '@/src/components/common/Header';
+import { TactilePressable } from '@/src/components/common/TactilePressable';
+import { MidtransPaymentModal } from '@/src/components/payment/MidtransPaymentModal';
+import {
+  MidtransLineItem,
+  MidtransSnapSession,
+  MidtransStatusResult,
+  createMidtransTransaction,
+  formatMidtransPaymentMethod,
+  formatMidtransStatusLabel,
+} from '@/src/services/midtransService';
 import { triggerLocalNotification } from '@/src/services/pushNotificationService';
 import { getRemoteImageSource } from '@/src/utils/imageSource';
+import { triggerHaptic } from '@/src/utils/haptics';
 
 export default function CartScreen() {
   const { colors: Colors } = useAppTheme();
@@ -30,10 +49,17 @@ export default function CartScreen() {
     cartSubtotal,
     cartCount,
     isOnline,
+    pendingPaymentCount,
+    addPaymentOrder,
+    updatePaymentOrderStatus,
   } = useApp();
 
+  const { user } = useAuth();
   const [appliedPromo] = useState(true);
   const [selectedCourier, setSelectedCourier] = useState('Kurir Desa Pengrajin');
+  const [isCreatingPayment, setIsCreatingPayment] = useState(false);
+  const [paymentSession, setPaymentSession] = useState<MidtransSnapSession | null>(null);
+  const [completedPayment, setCompletedPayment] = useState<MidtransStatusResult | null>(null);
   const [showSuccessModal, setShowSuccessModal] = useState(false);
 
   const shippingFee = cart.length > 0 ? 25000 : 0;
@@ -48,36 +74,178 @@ export default function CartScreen() {
     }).format(price);
   };
 
-  const handleCheckout = () => {
+  const handleCheckout = async () => {
     if (!isOnline) {
       Alert.alert(
         'Perangkat Offline',
-        'Koneksi internet diperlukan untuk memproses checkout pesanan. Silakan hubungkan kembali internet Anda.'
+        'Koneksi internet diperlukan untuk memproses checkout pembayaran Midtrans. Silakan hubungkan kembali internet Anda.'
       );
       return;
     }
+
+    if (isCreatingPayment || grandTotal <= 0) return;
+
+    setIsCreatingPayment(true);
+    try {
+      const items: MidtransLineItem[] = cart.map((item) => ({
+        id: item.product.id,
+        name: item.product.name,
+        price: Math.round(item.product.price),
+        quantity: item.quantity,
+        category: item.product.category,
+      }));
+
+      if (shippingFee > 0) {
+        items.push({
+          id: 'shipping-fee',
+          name: `Ongkir (${selectedCourier})`,
+          price: shippingFee,
+          quantity: 1,
+          category: 'Pengiriman',
+        });
+      }
+
+      if (promoDiscount > 0) {
+        items.push({
+          id: 'promo-nusantara',
+          name: 'Voucher Promo NUSANTARA20',
+          price: -promoDiscount,
+          quantity: 1,
+          category: 'Promo',
+        });
+      }
+
+      const session = await createMidtransTransaction({
+        paymentType: 'cart',
+        grossAmount: grandTotal,
+        items,
+        customer: {
+          name: user?.name || 'Penjelajah LokalTrip',
+          email: user?.email || 'guest@lokaltrip.id',
+          phone: user?.phone || '081234567890',
+        },
+        metadata: {
+          courier: selectedCourier,
+          itemCount: cartCount,
+        },
+      });
+
+      // Simpan langsung ke daftar "Belum Dibayar" agar user bisa melanjutkan pembayaran kapan saja
+      addPaymentOrder({
+        orderId: session.orderId,
+        paymentType: 'cart',
+        title:
+          cart.length === 1
+            ? cart[0].product.name
+            : `${cart[0].product.name} & ${cart.length - 1} produk lainnya`,
+        subtitle: `Kurir: ${selectedCourier}`,
+        grossAmount: session.grossAmount,
+        status: 'pending',
+        token: session.token,
+        redirectUrl: session.redirectUrl,
+        environment: session.environment,
+        paymentMethod: null,
+        itemsSummary: cart.map((c) => ({
+          name: c.product.name,
+          quantity: c.quantity,
+          price: c.product.price,
+        })),
+        createdAt: new Date().toISOString(),
+      });
+
+      setPaymentSession(session);
+    } catch (err) {
+      triggerHaptic('warning');
+      Alert.alert(
+        'Pembayaran Midtrans Gagal Dimulai',
+        err instanceof Error
+          ? err.message
+          : 'Tidak dapat membuat sesi pembayaran Midtrans. Silakan coba lagi.'
+      );
+    } finally {
+      setIsCreatingPayment(false);
+    }
+  };
+
+  const handlePaymentComplete = (result: MidtransStatusResult) => {
+    setPaymentSession(null);
+    setCompletedPayment(result);
+    updatePaymentOrderStatus(result.orderId, {
+      status: result.status,
+      paymentMethod: result.paymentMethod,
+      paidAt: result.paidAt,
+    });
     setShowSuccessModal(true);
-    // Kirim notifikasi nyata ke layar perangkat saat transaksi checkout berhasil
+
+    const statusText = formatMidtransStatusLabel(result.status);
+    const methodText = formatMidtransPaymentMethod(result.paymentMethod);
+
+    // Kirim notifikasi nyata ke layar perangkat saat pembayaran Midtrans terkonfirmasi
     triggerLocalNotification(
-      'Pesanan Budaya Dikonfirmasi! 🛍️',
-      `Pesanan ${cart.length} produk senilai ${formatPrice(grandTotal)} sedang diproses oleh pengrajin lokal.`,
+      result.status === 'paid'
+        ? 'Pembayaran Berhasil (Midtrans)! 🛍️'
+        : 'Pesanan Menunggu Pembayaran 🛍️',
+      `Order ${result.orderId} (${formatPrice(grandTotal)}) via ${methodText} — ${statusText}.`,
       {
         screen: '/(tabs)/store',
         type: 'order',
-        orderId: `ORD-${Date.now()}`,
+        orderId: result.orderId,
       }
     ).catch((err) => console.warn('[CartScreen] Gagal memicu notifikasi:', err));
   };
 
   const handleFinishOrder = () => {
+    const goToPayments = completedPayment?.status === 'pending';
     clearCart();
+    setCompletedPayment(null);
     setShowSuccessModal(false);
-    router.replace('/(tabs)/store');
+    if (goToPayments) {
+      router.replace({ pathname: '/(tabs)/profile', params: { tab: 'payments' } });
+    } else {
+      router.replace('/(tabs)/store');
+    }
   };
 
   return (
     <SafeAreaView style={styles.safeArea}>
       <Header title="Keranjang Belanja" showBack={true} showCart={false} />
+
+      {pendingPaymentCount > 0 && (
+        <TactilePressable
+          onPress={() =>
+            router.push({ pathname: '/(tabs)/profile', params: { tab: 'payments' } })
+          }
+          haptic="light"
+          scaleTo={0.98}
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: Spacing.sm,
+            marginHorizontal: Spacing.screenGutter,
+            marginTop: Spacing.ms,
+            paddingHorizontal: Spacing.md,
+            paddingVertical: Spacing.ms,
+            borderRadius: BorderRadius.md,
+            backgroundColor: Colors.warningLight,
+            borderWidth: 1,
+            borderColor: Colors.warningBorder,
+          }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, flex: 1 }}>
+            <Ionicons name="time" size={18} color={Colors.warningText} />
+            <Text
+              style={{
+                flex: 1,
+                fontSize: Typography.sizes.xs,
+                fontWeight: Typography.weights.bold,
+                color: Colors.warningText,
+              }}>
+              {pendingPaymentCount} pesanan menunggu pembayaran — Lanjutkan Bayar
+            </Text>
+          </View>
+          <Feather name="chevron-right" size={16} color={Colors.warningText} />
+        </TactilePressable>
+      )}
 
       {cart.length > 0 ? (
         <ScrollView
@@ -110,8 +278,13 @@ export default function CartScreen() {
                       {item.product.name}
                     </Text>
                     <Pressable
-                      onPress={() => removeFromCart(item.product.id)}
-                      hitSlop={8}
+                      onPress={() => {
+                        triggerHaptic('light');
+                        removeFromCart(item.product.id);
+                      }}
+                      hitSlop={TouchTarget.hitSlopMedium}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Hapus ${item.product.name}`}
                       style={styles.trashBtn}>
                       <Feather name="trash-2" size={16} color={Colors.textMuted} />
                     </Pressable>
@@ -128,19 +301,27 @@ export default function CartScreen() {
 
                     <View style={styles.stepper}>
                       <Pressable
-                        onPress={() =>
-                          updateCartQuantity(item.product.id, item.quantity - 1)
-                        }
+                        onPress={() => {
+                          triggerHaptic('selection');
+                          updateCartQuantity(item.product.id, item.quantity - 1);
+                        }}
+                        hitSlop={TouchTarget.hitSlopSmall}
+                        accessibilityRole="button"
+                        accessibilityLabel="Kurangi jumlah"
                         style={styles.stepBtn}>
-                        <Feather name="minus" size={14} color={Colors.text} />
+                        <Feather name="minus" size={15} color={Colors.text} />
                       </Pressable>
                       <Text style={styles.stepCount}>{item.quantity}</Text>
                       <Pressable
-                        onPress={() =>
-                          updateCartQuantity(item.product.id, item.quantity + 1)
-                        }
+                        onPress={() => {
+                          triggerHaptic('selection');
+                          updateCartQuantity(item.product.id, item.quantity + 1);
+                        }}
+                        hitSlop={TouchTarget.hitSlopSmall}
+                        accessibilityRole="button"
+                        accessibilityLabel="Tambah jumlah"
                         style={styles.stepBtn}>
-                        <Feather name="plus" size={14} color={Colors.text} />
+                        <Feather name="plus" size={15} color={Colors.text} />
                       </Pressable>
                     </View>
                   </View>
@@ -238,12 +419,14 @@ export default function CartScreen() {
             Temukan kain tenun ikat asli, teko gerabah kasongan, atau patung kayu
             karya pengrajin lokal nusantara.
           </Text>
-          <Pressable
+          <TactilePressable
             onPress={() => router.push('/(tabs)/store')}
+            haptic="medium"
+            scaleTo={0.96}
             style={styles.exploreStoreBtn}>
             <Text style={styles.exploreStoreBtnText}>Jelajahi Artisan Store</Text>
-            <Feather name="arrow-right" size={16} color="#FFF" />
-          </Pressable>
+            <Feather name="arrow-right" size={16} color={Colors.onPrimary} />
+          </TactilePressable>
         </View>
       )}
 
@@ -255,25 +438,48 @@ export default function CartScreen() {
             <Text style={styles.bottomTotalVal}>{formatPrice(grandTotal)}</Text>
           </View>
 
-          <Pressable
-            onPress={handleCheckout}
-            style={({ pressed }) => [
+          <TactilePressable
+            onPress={() => {
+              void handleCheckout();
+            }}
+            disabled={isCreatingPayment}
+            haptic={isOnline ? 'medium' : 'warning'}
+            scaleTo={0.96}
+            style={[
               styles.checkoutBtn,
-              !isOnline && styles.checkoutBtnDisabled,
-              pressed && styles.btnPressed,
+              (!isOnline || isCreatingPayment) && styles.checkoutBtnDisabled,
             ]}>
-            <Ionicons
-              name={isOnline ? 'cart-outline' : 'cloud-offline-outline'}
-              size={16}
-              color="#FFF"
-            />
+            {isCreatingPayment ? (
+              <ActivityIndicator size="small" color={Colors.onPrimary} />
+            ) : (
+              <Ionicons
+                name={isOnline ? 'card-outline' : 'cloud-offline-outline'}
+                size={18}
+                color={Colors.onPrimary}
+              />
+            )}
             <Text style={styles.checkoutBtnText}>
-              {isOnline ? 'Checkout Sekarang' : 'Offline - Butuh Koneksi Internet'}
+              {isCreatingPayment
+                ? 'Menyiapkan Midtrans...'
+                : isOnline
+                  ? 'Bayar via Midtrans'
+                  : 'Offline - Butuh Koneksi Internet'}
             </Text>
-            {isOnline && <Feather name="arrow-right" size={16} color="#FFF" />}
-          </Pressable>
+            {isOnline && !isCreatingPayment && (
+              <Feather name="arrow-right" size={16} color={Colors.onPrimary} />
+            )}
+          </TactilePressable>
         </View>
       )}
+
+      {/* Midtrans Snap Payment Modal */}
+      <MidtransPaymentModal
+        visible={!!paymentSession}
+        session={paymentSession}
+        title="Pembayaran Artisan Store"
+        onPaymentComplete={handlePaymentComplete}
+        onClose={() => setPaymentSession(null)}
+      />
 
       {/* Checkout Success Modal */}
       <Modal
@@ -284,22 +490,55 @@ export default function CartScreen() {
         <View style={styles.modalBackdrop}>
           <View style={styles.modalCard}>
             <View style={styles.successIconCircle}>
-              <Ionicons name="checkmark-circle" size={56} color={Colors.success} />
+              <Ionicons
+                name={
+                  completedPayment?.status === 'paid'
+                    ? 'checkmark-circle'
+                    : 'time'
+                }
+                size={56}
+                color={
+                  completedPayment?.status === 'paid'
+                    ? Colors.success
+                    : Colors.accent
+                }
+              />
             </View>
-            <Text style={styles.successModalTitle}>Pesanan Berhasil Dibuat!</Text>
+            <Text style={styles.successModalTitle}>
+              {completedPayment?.status === 'paid'
+                ? 'Pembayaran Berhasil!'
+                : 'Pesanan Dibuat (Menunggu Bayar)'}
+            </Text>
             <Text style={styles.successModalDesc}>
-              Karya seni Anda sedang dikemas dengan penuh kehati-hatian oleh para
-              pengrajin lokal. Resi pengiriman akan dikirim via notifikasi.
+              {completedPayment?.status === 'paid'
+                ? 'Transaksi Midtrans terverifikasi. Karya seni Anda sedang dikemas dengan penuh kehati-hatian oleh para pengrajin lokal.'
+                : 'Silakan selesaikan instruksi pembayaran Midtrans Anda. Status pesanan akan otomatis diperbarui setelah pembayaran diterima.'}
             </Text>
 
             <View style={styles.receiptBox}>
+              {completedPayment?.orderId && (
+                <View style={styles.receiptRow}>
+                  <Text style={styles.receiptLbl}>Order ID Midtrans</Text>
+                  <Text style={styles.receiptVal}>{completedPayment.orderId}</Text>
+                </View>
+              )}
+              <View style={styles.receiptRow}>
+                <Text style={styles.receiptLbl}>Status Pembayaran</Text>
+                <Text style={styles.receiptVal}>
+                  {completedPayment
+                    ? formatMidtransStatusLabel(completedPayment.status)
+                    : 'Lunas (Berhasil)'}
+                </Text>
+              </View>
               <View style={styles.receiptRow}>
                 <Text style={styles.receiptLbl}>Kurir Pengiriman</Text>
                 <Text style={styles.receiptVal}>{selectedCourier}</Text>
               </View>
               <View style={styles.receiptRow}>
                 <Text style={styles.receiptLbl}>Metode Pembayaran</Text>
-                <Text style={styles.receiptVal}>QRIS / Transfer Bank</Text>
+                <Text style={styles.receiptVal}>
+                  {formatMidtransPaymentMethod(completedPayment?.paymentMethod)}
+                </Text>
               </View>
               <View style={[styles.receiptRow, styles.receiptTotalRow]}>
                 <Text style={styles.receiptTotalLbl}>Total Dibayar</Text>
@@ -308,7 +547,11 @@ export default function CartScreen() {
             </View>
 
             <Pressable onPress={handleFinishOrder} style={styles.finishBtn}>
-              <Text style={styles.finishBtnText}>Selesai & Kembali Belanja</Text>
+              <Text style={styles.finishBtnText}>
+                {completedPayment?.status === 'pending'
+                  ? 'Lanjutkan Bayar di Menu Pembayaran'
+                  : 'Selesai & Kembali Belanja'}
+              </Text>
             </Pressable>
           </View>
         </View>
@@ -397,12 +640,12 @@ const createStyles = (Colors: ThemePalette) => StyleSheet.create({
     lineHeight: 18,
   },
   trashBtn: {
-    padding: 4,
+    padding: Spacing.xs,
   },
   artisanName: {
-    fontSize: 11,
+    fontSize: Typography.sizes.xs,
     color: Colors.textSecondary,
-    marginVertical: 4,
+    marginVertical: Spacing.xs,
   },
   priceAndStepper: {
     flexDirection: 'row',
@@ -410,27 +653,30 @@ const createStyles = (Colors: ThemePalette) => StyleSheet.create({
     justifyContent: 'space-between',
   },
   unitPrice: {
-    fontSize: 14,
-    fontWeight: '800',
+    fontSize: Typography.sizes.base,
+    fontWeight: Typography.weights.extraBold,
     color: Colors.primary,
   },
   stepper: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: Colors.surfaceSubtle,
-    borderRadius: 8,
+    borderRadius: BorderRadius.md,
     borderWidth: 1,
     borderColor: Colors.border,
-    paddingHorizontal: 4,
+    paddingHorizontal: Spacing.xs,
   },
   stepBtn: {
-    padding: 4,
+    width: 36,
+    height: 36,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   stepCount: {
-    fontSize: 13,
-    fontWeight: '700',
+    fontSize: Typography.sizes.sm,
+    fontWeight: Typography.weights.bold,
     color: Colors.text,
-    minWidth: 20,
+    minWidth: 24,
     textAlign: 'center',
   },
   sectionBox: {
@@ -486,37 +732,39 @@ const createStyles = (Colors: ThemePalette) => StyleSheet.create({
     color: Colors.text,
   },
   courierEstimate: {
-    fontSize: 10,
+    fontSize: Typography.sizes.xs,
     color: Colors.textSecondary,
-    marginTop: 2,
+    marginTop: Spacing.xxs,
   },
   courierPrice: {
-    fontSize: 12,
-    fontWeight: '700',
+    fontSize: Typography.sizes.xs,
+    fontWeight: Typography.weights.bold,
     color: Colors.text,
   },
   promoCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: Spacing.ms,
     backgroundColor: Colors.accentLight,
-    marginHorizontal: 20,
-    marginBottom: 16,
-    padding: 12,
-    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: Colors.accentBorder,
+    marginHorizontal: Spacing.screenGutter,
+    marginBottom: Spacing.md,
+    padding: Spacing.ms,
+    borderRadius: BorderRadius.md,
   },
   promoInfo: {
     flex: 1,
   },
   promoCode: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: '#92400E',
+    fontSize: Typography.sizes.xs,
+    fontWeight: Typography.weights.extraBold,
+    color: Colors.accentText,
   },
   promoDesc: {
-    fontSize: 10,
-    color: '#B45309',
-    marginTop: 1,
+    fontSize: Typography.sizes.xs,
+    color: Colors.accentText,
+    marginTop: Spacing.xxs,
   },
   summaryBox: {
     marginHorizontal: 20,
@@ -607,15 +855,16 @@ const createStyles = (Colors: ThemePalette) => StyleSheet.create({
     backgroundColor: Colors.primary,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 22,
-    paddingVertical: 13,
-    borderRadius: 14,
+    justifyContent: 'center',
+    gap: Spacing.sm,
+    minHeight: TouchTarget.comfortable,
+    paddingHorizontal: Spacing.lg,
+    borderRadius: BorderRadius.md,
   },
   exploreStoreBtnText: {
-    color: '#FFF',
-    fontSize: 14,
-    fontWeight: '700',
+    color: Colors.onPrimary,
+    fontSize: Typography.sizes.base,
+    fontWeight: Typography.weights.bold,
   },
   bottomBar: {
     position: 'absolute',
@@ -625,34 +874,36 @@ const createStyles = (Colors: ThemePalette) => StyleSheet.create({
     backgroundColor: Colors.surface,
     borderTopWidth: 1,
     borderTopColor: Colors.border,
-    paddingHorizontal: 20,
-    paddingTop: 12,
-    paddingBottom: Platform.OS === 'ios' ? 28 : 16,
+    paddingHorizontal: Spacing.screenGutter,
+    paddingTop: Spacing.ms,
+    paddingBottom: Platform.OS === 'ios' ? 28 : Spacing.md,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     elevation: 8,
-    shadowColor: '#000',
+    shadowColor: Colors.shadowColor,
     shadowOffset: { width: 0, height: -3 },
     shadowOpacity: 0.08,
     shadowRadius: 8,
   },
   bottomTotalLabel: {
-    fontSize: 10,
+    fontSize: Typography.sizes.xs,
     color: Colors.textSecondary,
   },
   bottomTotalVal: {
-    fontSize: 18,
-    fontWeight: '800',
+    fontSize: Typography.sizes.lg,
+    fontWeight: Typography.weights.extraBold,
     color: Colors.primary,
   },
   checkoutBtn: {
     backgroundColor: Colors.primary,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 22,
-    paddingVertical: 13,
+    justifyContent: 'center',
+    gap: Spacing.sm,
+    minHeight: TouchTarget.comfortable,
+    paddingHorizontal: Spacing.ml,
+    paddingVertical: Spacing.ms,
     borderRadius: 14,
   },
   checkoutBtnDisabled: {

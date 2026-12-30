@@ -10,6 +10,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useScrollToTop } from 'expo-router';
 import { Feather, Ionicons } from '@expo/vector-icons';
+import { BorderRadius, Spacing, Typography } from '@/src/constants/Theme';
 import { useAppTheme, ThemePalette } from '@/src/hooks/useAppTheme';
 import { useApp } from '@/src/context/AppContext';
 import { Header } from '@/src/components/common/Header';
@@ -184,7 +185,7 @@ export default function ExperiencesScreen() {
         <View style={styles.titleSection}>
           <View style={styles.badge}>
             <Ionicons name="sparkles" size={12} color={Colors.primary} />
-            <Text style={styles.badgeText}>Fitur 1: Pemandu Lokal Terverifikasi</Text>
+            <Text style={styles.badgeText}>Pemandu Lokal Terverifikasi</Text>
           </View>
           <Text style={styles.pageTitle}>Booking Experience</Text>
           <Text style={styles.pageSubtitle}>
@@ -334,81 +335,87 @@ const createStyles = (Colors: ThemePalette) => StyleSheet.create({
     paddingBottom: 30,
   },
   titleSection: {
-    paddingHorizontal: 20,
-    marginBottom: 16,
+    paddingHorizontal: Spacing.screenGutter,
+    paddingTop: Spacing.xs,
+    marginBottom: Spacing.md,
   },
   badge: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: Spacing.xs,
     backgroundColor: Colors.primaryLight,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: Colors.primaryBorder,
+    paddingHorizontal: Spacing.ms,
+    paddingVertical: Spacing.xs,
+    borderRadius: BorderRadius.sm,
     alignSelf: 'flex-start',
-    marginBottom: 8,
+    marginBottom: Spacing.sm,
   },
   badgeText: {
     color: Colors.primary,
-    fontSize: 11,
-    fontWeight: '700',
+    fontSize: Typography.sizes.xs,
+    fontWeight: Typography.weights.bold,
   },
   pageTitle: {
-    fontSize: 22,
-    fontWeight: '800',
+    fontSize: Typography.sizes.xl,
+    lineHeight: Typography.lineHeights.xl,
+    fontWeight: Typography.weights.extraBold,
     color: Colors.text,
-    letterSpacing: -0.5,
+    letterSpacing: Typography.letterSpacing.tight,
   },
   pageSubtitle: {
-    fontSize: 13,
+    fontSize: Typography.sizes.sm,
     color: Colors.textSecondary,
-    marginTop: 4,
-    lineHeight: 18,
+    marginTop: Spacing.xs,
+    lineHeight: Typography.lineHeights.sm,
   },
   activeFiltersBar: {
-    marginBottom: 10,
+    marginBottom: Spacing.ms,
   },
   activeFiltersScroll: {
-    paddingHorizontal: 20,
-    gap: 8,
+    paddingHorizontal: Spacing.screenGutter,
+    gap: Spacing.sm,
     alignItems: 'center',
   },
   activeFilterChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: Spacing.xs,
     backgroundColor: Colors.primaryLight,
-    paddingHorizontal: 11,
-    paddingVertical: 6,
-    borderRadius: 16,
+    minHeight: 36,
+    paddingHorizontal: Spacing.ms,
+    paddingVertical: Spacing.xs,
+    borderRadius: BorderRadius.full,
     borderWidth: 1,
-    borderColor: '#FED7D0',
+    borderColor: Colors.primaryBorder,
   },
   activeFilterChipText: {
-    fontSize: 11.5,
-    fontWeight: '600',
+    fontSize: Typography.sizes.xs,
+    fontWeight: Typography.weights.semiBold,
     color: Colors.primary,
   },
   clearAllBtn: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    minHeight: 36,
+    justifyContent: 'center',
+    paddingHorizontal: Spacing.sm,
   },
   clearAllBtnText: {
-    fontSize: 11.5,
-    fontWeight: '700',
+    fontSize: Typography.sizes.xs,
+    fontWeight: Typography.weights.bold,
     color: Colors.textSecondary,
     textDecorationLine: 'underline',
   },
   resultsInfo: {
-    paddingHorizontal: 20,
-    marginBottom: 12,
+    paddingHorizontal: Spacing.screenGutter,
+    marginBottom: Spacing.ms,
   },
   resultsCount: {
-    fontSize: 12,
+    fontSize: Typography.sizes.xs,
     color: Colors.textSecondary,
   },
   boldText: {
-    fontWeight: '700',
+    fontWeight: Typography.weights.bold,
     color: Colors.text,
   },
 });

@@ -10,12 +10,12 @@ import {
   View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import * as Haptics from 'expo-haptics';
 import type { BottomTabBarProps } from 'expo-router/tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColorScheme } from '@/components/useColorScheme';
-import { getThemeColors, isDarkTheme } from '@/src/constants/Theme';
+import { Spacing, getThemeColors, isDarkTheme } from '@/src/constants/Theme';
 import { useApp } from '@/src/context/AppContext';
+import { triggerHaptic } from '@/src/utils/haptics';
 
 export const TAB_BAR_DOCK_HEIGHT = 68; // 58 row + 8 paddingVertical + 2 border
 
@@ -50,14 +50,7 @@ const INDICATOR_INSET_X = 6;
 const INDICATOR_INSET_Y = 6;
 
 function triggerTabHaptic(): void {
-  if (Platform.OS === 'web') return;
-  try {
-    void Haptics.selectionAsync().catch(() => {
-      // Abaikan jika modul native belum terpasang di dev build lama
-    });
-  } catch {
-    // Abaikan secara aman
-  }
+  triggerHaptic('selection');
 }
 
 function TabItem({
@@ -208,7 +201,7 @@ export function CustomTabBar({
   insets,
 }: BottomTabBarProps) {
   const systemScheme = useColorScheme();
-  const { userPreferences, cartCount, bookings } = useApp();
+  const { userPreferences, cartCount, bookings, pendingPaymentCount } = useApp();
   const darkMode = isDarkTheme(userPreferences.theme, systemScheme);
   const themeColors = getThemeColors(userPreferences.theme, systemScheme);
 
@@ -362,8 +355,14 @@ export function CustomTabBar({
                 routeName={route.name}
                 label={label}
                 focused={focused}
-                badgeCount={route.name === 'store' ? cartCount : 0}
-                showDot={route.name === 'profile' && hasActiveBookings}
+                badgeCount={
+                  route.name === 'store'
+                    ? cartCount
+                    : route.name === 'profile'
+                      ? pendingPaymentCount
+                      : 0
+                }
+                showDot={route.name === 'profile' && pendingPaymentCount === 0 && hasActiveBookings}
                 activeColor={themeColors.primary}
                 inactiveColor={themeColors.textSecondary}
                 badgeBgColor={themeColors.primary}
@@ -388,8 +387,8 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     backgroundColor: 'transparent',
-    paddingHorizontal: 14,
-    paddingTop: 6,
+    paddingHorizontal: Spacing.md,
+    paddingTop: Spacing.xs,
   },
   dock: {
     borderRadius: 26,

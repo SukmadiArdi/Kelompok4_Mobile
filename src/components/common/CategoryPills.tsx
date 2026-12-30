@@ -1,6 +1,8 @@
 import React, { useMemo } from 'react';
-import { ScrollView, Text, StyleSheet, Pressable } from 'react-native';
+import { Pressable, ScrollView, Text, StyleSheet } from 'react-native';
+import { BorderRadius, Spacing, Typography } from '../../constants/Theme';
 import { useAppTheme, ThemePalette } from '../../hooks/useAppTheme';
+import { triggerHaptic } from '../../utils/haptics';
 
 interface CategoryPillsProps {
   categories: string[];
@@ -21,18 +23,28 @@ export const CategoryPills: React.FC<CategoryPillsProps> = ({
     <ScrollView
       horizontal
       showsHorizontalScrollIndicator={false}
+      style={styles.scrollView}
       contentContainerStyle={styles.container}>
-      {categories.map((cat) => {
+      {categories.map((cat, index) => {
         const isActive = activeCategory === cat;
+        const isLast = index === categories.length - 1;
         return (
           <Pressable
             key={cat}
-            onPress={() => onSelectCategory(cat)}
-            style={[
+            onPress={() => {
+              triggerHaptic('selection');
+              onSelectCategory(cat);
+            }}
+            accessibilityRole="button"
+            accessibilityState={{ selected: isActive }}
+            style={({ pressed }) => [
               styles.pill,
+              !isLast && styles.pillSpacing,
               isActive ? styles.pillActive : styles.pillInactive,
+              pressed && styles.pillPressed,
             ]}>
             <Text
+              maxFontSizeMultiplier={1.2}
               style={[
                 styles.pillText,
                 isActive ? styles.pillTextActive : styles.pillTextInactive,
@@ -47,16 +59,26 @@ export const CategoryPills: React.FC<CategoryPillsProps> = ({
 };
 
 const createStyles = (Colors: ThemePalette) => StyleSheet.create({
+  scrollView: {
+    flexGrow: 0,
+  },
   container: {
-    paddingHorizontal: 20,
-    gap: 8,
-    paddingBottom: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: Spacing.screenGutter,
+    paddingBottom: Spacing.ms,
   },
   pill: {
-    paddingHorizontal: 16,
-    paddingVertical: 9,
-    borderRadius: 24,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 10,
+    minHeight: 40,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderRadius: BorderRadius.full,
     borderWidth: 1,
+  },
+  pillSpacing: {
+    marginRight: Spacing.sm,
   },
   pillActive: {
     backgroundColor: Colors.primary,
@@ -66,12 +88,18 @@ const createStyles = (Colors: ThemePalette) => StyleSheet.create({
     backgroundColor: Colors.surface,
     borderColor: Colors.border,
   },
+  pillPressed: {
+    opacity: 0.85,
+    transform: [{ scale: 0.96 }],
+  },
   pillText: {
-    fontSize: 13,
-    fontWeight: '600',
+    fontSize: Typography.sizes.sm,
+    lineHeight: Typography.lineHeights.sm,
+    fontWeight: Typography.weights.semiBold,
+    paddingHorizontal: 2,
   },
   pillTextActive: {
-    color: '#FFF',
+    color: Colors.onPrimary,
   },
   pillTextInactive: {
     color: Colors.textSecondary,

@@ -10,12 +10,19 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons, Feather } from '@expo/vector-icons';
 import { router, useScrollToTop } from 'expo-router';
+import {
+  BorderRadius,
+  Spacing,
+  TouchTarget,
+  Typography,
+} from '@/src/constants/Theme';
 import { useAppTheme, ThemePalette } from '@/src/hooks/useAppTheme';
 import { useApp } from '@/src/context/AppContext';
 import { useTabBarBottomOffset } from '@/src/components/navigation/CustomTabBar';
 import { Header } from '@/src/components/common/Header';
 import { SearchBar } from '@/src/components/common/SearchBar';
 import { CategoryPills } from '@/src/components/common/CategoryPills';
+import { TactilePressable } from '@/src/components/common/TactilePressable';
 import {
   CatalogFilterModal,
   type FilterPillOption,
@@ -199,7 +206,7 @@ export default function StoreScreen() {
         <View style={styles.titleSection}>
           <View style={styles.badge}>
             <Ionicons name="sparkles" size={12} color={Colors.accent} />
-            <Text style={styles.badgeText}>Fitur 3: Kerajinan Autentik 100% Asli</Text>
+            <Text style={styles.badgeText}>Kerajinan Autentik 100% Asli</Text>
           </View>
           <Text style={styles.pageTitle}>Artisan Store</Text>
           <Text style={styles.pageSubtitle}>
@@ -334,7 +341,7 @@ export default function StoreScreen() {
 
       {/* Floating Bottom Cart Bar */}
       {cartCount > 0 && (
-        <View style={[styles.floatingCartBar, { bottom: tabBarOffset + 12 }]}>
+        <View style={[styles.floatingCartBar, { bottom: tabBarOffset + Spacing.ms }]}>
           <View style={styles.cartBarInfo}>
             <View style={styles.cartCountPill}>
               <Text style={styles.cartCountText}>{cartCount} Barang</Text>
@@ -347,15 +354,14 @@ export default function StoreScreen() {
             </View>
           </View>
 
-          <Pressable
+          <TactilePressable
             onPress={() => router.push('/cart')}
-            style={({ pressed }) => [
-              styles.checkoutBtn,
-              pressed && styles.btnPressed,
-            ]}>
+            haptic="medium"
+            scaleTo={0.95}
+            style={styles.checkoutBtn}>
             <Text style={styles.checkoutBtnText}>Buka Keranjang</Text>
-            <Feather name="arrow-right" size={16} color="#FFF" />
-          </Pressable>
+            <Feather name="arrow-right" size={16} color={Colors.onPrimary} />
+          </TactilePressable>
         </View>
       )}
     </SafeAreaView>
@@ -371,148 +377,155 @@ const createStyles = (Colors: ThemePalette) => StyleSheet.create({
     paddingBottom: 90,
   },
   titleSection: {
-    paddingHorizontal: 20,
-    marginBottom: 16,
+    paddingHorizontal: Spacing.screenGutter,
+    paddingTop: Spacing.xs,
+    marginBottom: Spacing.md,
   },
   badge: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: Spacing.xs,
     backgroundColor: Colors.accentLight,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: Colors.accentBorder,
+    paddingHorizontal: Spacing.ms,
+    paddingVertical: Spacing.xs,
+    borderRadius: BorderRadius.sm,
     alignSelf: 'flex-start',
-    marginBottom: 8,
+    marginBottom: Spacing.sm,
   },
   badgeText: {
-    color: '#B45309',
-    fontSize: 11,
-    fontWeight: '700',
+    color: Colors.accentText,
+    fontSize: Typography.sizes.xs,
+    fontWeight: Typography.weights.bold,
   },
   pageTitle: {
-    fontSize: 22,
-    fontWeight: '800',
+    fontSize: Typography.sizes.xl,
+    lineHeight: Typography.lineHeights.xl,
+    fontWeight: Typography.weights.extraBold,
     color: Colors.text,
-    letterSpacing: -0.5,
+    letterSpacing: Typography.letterSpacing.tight,
   },
   pageSubtitle: {
-    fontSize: 13,
+    fontSize: Typography.sizes.sm,
     color: Colors.textSecondary,
-    marginTop: 4,
-    lineHeight: 18,
+    marginTop: Spacing.xs,
+    lineHeight: Typography.lineHeights.sm,
   },
   activeFiltersBar: {
-    marginBottom: 10,
+    marginBottom: Spacing.ms,
   },
   activeFiltersScroll: {
-    paddingHorizontal: 20,
-    gap: 8,
+    paddingHorizontal: Spacing.screenGutter,
+    gap: Spacing.sm,
     alignItems: 'center',
   },
   activeFilterChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: Spacing.xs,
     backgroundColor: Colors.primaryLight,
-    paddingHorizontal: 11,
-    paddingVertical: 6,
-    borderRadius: 16,
+    minHeight: 36,
+    paddingHorizontal: Spacing.ms,
+    paddingVertical: Spacing.xs,
+    borderRadius: BorderRadius.full,
     borderWidth: 1,
-    borderColor: '#FED7D0',
+    borderColor: Colors.primaryBorder,
   },
   activeFilterChipText: {
-    fontSize: 11.5,
-    fontWeight: '600',
+    fontSize: Typography.sizes.xs,
+    fontWeight: Typography.weights.semiBold,
     color: Colors.primary,
   },
   clearAllBtn: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    minHeight: 36,
+    justifyContent: 'center',
+    paddingHorizontal: Spacing.sm,
   },
   clearAllBtnText: {
-    fontSize: 11.5,
-    fontWeight: '700',
+    fontSize: Typography.sizes.xs,
+    fontWeight: Typography.weights.bold,
     color: Colors.textSecondary,
     textDecorationLine: 'underline',
   },
   catalogSection: {
-    marginTop: 8,
+    marginTop: Spacing.sm,
   },
   sectionHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    marginBottom: 14,
+    paddingHorizontal: Spacing.screenGutter,
+    marginBottom: Spacing.ms,
   },
   sectionTitle: {
-    fontSize: 17,
-    fontWeight: '800',
+    fontSize: Typography.sizes.md,
+    lineHeight: Typography.lineHeights.md,
+    fontWeight: Typography.weights.extraBold,
     color: Colors.text,
   },
   sectionCount: {
-    fontSize: 12,
+    fontSize: Typography.sizes.xs,
     color: Colors.textSecondary,
   },
   floatingCartBar: {
     position: 'absolute',
-    bottom: 16,
-    left: 20,
-    right: 20,
-    backgroundColor: Colors.text,
-    borderRadius: 18,
-    paddingHorizontal: 18,
-    paddingVertical: 12,
+    bottom: Spacing.md,
+    left: Spacing.screenGutter,
+    right: Spacing.screenGutter,
+    backgroundColor: Colors.floatingBarBg,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: BorderRadius.xl,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.ms,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    shadowColor: '#000',
+    shadowColor: Colors.shadowColor,
     shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.2,
+    shadowOpacity: 0.22,
     shadowRadius: 12,
     elevation: 6,
   },
   cartBarInfo: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: Spacing.ms,
   },
   cartCountPill: {
     backgroundColor: Colors.primary,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 8,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.xs,
+    borderRadius: BorderRadius.sm,
   },
   cartCountText: {
-    color: '#FFF',
-    fontSize: 11,
-    fontWeight: '700',
+    color: Colors.onPrimary,
+    fontSize: Typography.sizes.xs,
+    fontWeight: Typography.weights.bold,
   },
   cartSubtotalLabel: {
-    fontSize: 10,
-    color: Colors.textMuted,
+    fontSize: Typography.sizes.xs,
+    color: Colors.floatingBarSubtext,
   },
   cartSubtotalVal: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: '#FFF',
+    fontSize: Typography.sizes.base,
+    fontWeight: Typography.weights.extraBold,
+    color: Colors.floatingBarText,
   },
   checkoutBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    justifyContent: 'center',
+    gap: Spacing.sm,
     backgroundColor: Colors.primary,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: 12,
-  },
-  btnPressed: {
-    opacity: 0.85,
+    minHeight: TouchTarget.min,
+    paddingHorizontal: Spacing.md,
+    borderRadius: BorderRadius.md,
   },
   checkoutBtnText: {
-    color: '#FFF',
-    fontSize: 13,
-    fontWeight: '700',
+    color: Colors.onPrimary,
+    fontSize: Typography.sizes.sm,
+    fontWeight: Typography.weights.bold,
   },
 });

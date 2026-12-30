@@ -11,9 +11,16 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, router } from 'expo-router';
 import { Ionicons, Feather, MaterialCommunityIcons } from '@expo/vector-icons';
+import {
+  BorderRadius,
+  Spacing,
+  TouchTarget,
+  Typography,
+} from '@/src/constants/Theme';
 import { useAppTheme, ThemePalette } from '@/src/hooks/useAppTheme';
 import { useApp } from '@/src/context/AppContext';
 import { RatingStars } from '@/src/components/common/RatingStars';
+import { TactilePressable } from '@/src/components/common/TactilePressable';
 import { BookingModal } from '@/src/components/experiences/BookingModal';
 import {
   getDestinationCrafts,
@@ -348,15 +355,14 @@ export default function ExperienceDetailScreen() {
           </Text>
         </View>
 
-        <Pressable
+        <TactilePressable
           onPress={() => setShowBookingModal(true)}
-          style={({ pressed }) => [
-            styles.bottomBookBtn,
-            pressed && styles.btnPressed,
-          ]}>
+          haptic="medium"
+          scaleTo={0.96}
+          style={styles.bottomBookBtn}>
           <Text style={styles.bottomBookBtnText}>Booking Sekarang</Text>
-          <Feather name="arrow-right" size={16} color="#FFF" />
-        </Pressable>
+          <Feather name="arrow-right" size={16} color={Colors.onPrimary} />
+        </TactilePressable>
       </View>
 
       {/* Booking Modal */}
@@ -398,35 +404,35 @@ const createStyles = (Colors: ThemePalette, darkMode: boolean) => StyleSheet.cre
     alignItems: 'center',
   },
   iconCircle: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: TouchTarget.min,
+    height: TouchTarget.min,
+    borderRadius: BorderRadius.full,
     backgroundColor: darkMode ? 'rgba(15, 23, 42, 0.86)' : 'rgba(255, 255, 255, 0.92)',
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#000',
+    shadowColor: Colors.shadowColor,
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0.12,
     shadowRadius: 4,
     elevation: 2,
   },
   rightActions: {
     flexDirection: 'row',
-    gap: 10,
+    gap: Spacing.ms,
   },
   categoryChip: {
     position: 'absolute',
-    bottom: 16,
-    left: 20,
-    backgroundColor: 'rgba(30, 41, 59, 0.85)',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 8,
+    bottom: Spacing.md,
+    left: Spacing.screenGutter,
+    backgroundColor: Colors.overlayDark,
+    paddingHorizontal: Spacing.ms,
+    paddingVertical: Spacing.sm,
+    borderRadius: BorderRadius.sm,
   },
   categoryChipText: {
-    color: '#FFF',
-    fontSize: 12,
-    fontWeight: '700',
+    color: Colors.onOverlay,
+    fontSize: Typography.sizes.xs,
+    fontWeight: Typography.weights.bold,
   },
   contentBody: {
     padding: 20,
@@ -815,42 +821,40 @@ const createStyles = (Colors: ThemePalette, darkMode: boolean) => StyleSheet.cre
     backgroundColor: Colors.surface,
     borderTopWidth: 1,
     borderTopColor: Colors.border,
-    paddingHorizontal: 20,
-    paddingTop: 12,
-    paddingBottom: Platform.OS === 'ios' ? 28 : 16,
+    paddingHorizontal: Spacing.screenGutter,
+    paddingTop: Spacing.ms,
+    paddingBottom: Platform.OS === 'ios' ? 28 : Spacing.md,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     elevation: 8,
-    shadowColor: '#000',
+    shadowColor: Colors.shadowColor,
     shadowOffset: { width: 0, height: -3 },
     shadowOpacity: 0.08,
     shadowRadius: 8,
   },
   bottomPriceLbl: {
-    fontSize: 11,
+    fontSize: Typography.sizes.xs,
     color: Colors.textSecondary,
   },
   bottomPriceVal: {
-    fontSize: 18,
-    fontWeight: '800',
+    fontSize: Typography.sizes.lg,
+    fontWeight: Typography.weights.extraBold,
     color: Colors.primary,
   },
   bottomBookBtn: {
     backgroundColor: Colors.primary,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 22,
-    paddingVertical: 13,
-    borderRadius: 14,
-  },
-  btnPressed: {
-    opacity: 0.85,
+    justifyContent: 'center',
+    gap: Spacing.sm,
+    minHeight: TouchTarget.primaryCta,
+    paddingHorizontal: Spacing.ml,
+    borderRadius: BorderRadius.md,
   },
   bottomBookBtnText: {
-    color: '#FFF',
-    fontSize: 14,
-    fontWeight: '700',
+    color: Colors.onPrimary,
+    fontSize: Typography.sizes.base,
+    fontWeight: Typography.weights.bold,
   },
 });

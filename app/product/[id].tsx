@@ -11,10 +11,18 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, router } from 'expo-router';
 import { Ionicons, Feather, MaterialCommunityIcons } from '@expo/vector-icons';
+import {
+  BorderRadius,
+  Spacing,
+  TouchTarget,
+  Typography,
+} from '@/src/constants/Theme';
 import { useAppTheme, ThemePalette } from '@/src/hooks/useAppTheme';
 import { useApp } from '@/src/context/AppContext';
 import { RatingStars } from '@/src/components/common/RatingStars';
+import { TactilePressable } from '@/src/components/common/TactilePressable';
 import { getRemoteImageSource } from '@/src/utils/imageSource';
+import { triggerHaptic } from '@/src/utils/haptics';
 
 export default function ProductDetailScreen() {
   const { colors: Colors, darkMode } = useAppTheme();
@@ -112,9 +120,12 @@ export default function ProductDetailScreen() {
               </Pressable>
 
               <Pressable
-                onPress={() => toggleFavoriteProduct(product.id)}
+                onPress={() => {
+                  triggerHaptic('selection');
+                  toggleFavoriteProduct(product.id);
+                }}
                 style={styles.iconCircle}
-                hitSlop={8}>
+                hitSlop={TouchTarget.hitSlopSmall}>
                 <Ionicons
                   name={isFavorite ? 'heart' : 'heart-outline'}
                   size={20}
@@ -212,14 +223,22 @@ export default function ProductDetailScreen() {
             <View style={styles.stepperContainer}>
               <Pressable
                 disabled={quantity <= 1}
-                onPress={() => setQuantity((q) => Math.max(1, q - 1))}
+                onPress={() => {
+                  triggerHaptic('selection');
+                  setQuantity((q) => Math.max(1, q - 1));
+                }}
+                hitSlop={TouchTarget.hitSlopSmall}
                 style={[styles.stepBtn, quantity <= 1 && styles.stepBtnDisabled]}>
                 <Feather name="minus" size={16} color={Colors.text} />
               </Pressable>
               <Text style={styles.stepNum}>{quantity}</Text>
               <Pressable
                 disabled={quantity >= product.stock}
-                onPress={() => setQuantity((q) => Math.min(product.stock, q + 1))}
+                onPress={() => {
+                  triggerHaptic('selection');
+                  setQuantity((q) => Math.min(product.stock, q + 1));
+                }}
+                hitSlop={TouchTarget.hitSlopSmall}
                 style={[
                   styles.stepBtn,
                   quantity >= product.stock && styles.stepBtnDisabled,
@@ -234,32 +253,30 @@ export default function ProductDetailScreen() {
       {/* Added to Cart Floating Toast */}
       {addedToast && (
         <View style={styles.toastContainer}>
-          <Ionicons name="checkmark-circle" size={18} color="#FFF" />
+          <Ionicons name="checkmark-circle" size={18} color={Colors.onSecondary} />
           <Text style={styles.toastText}>Berhasil ditambahkan ke Keranjang!</Text>
         </View>
       )}
 
       {/* Sticky Bottom Actions */}
       <View style={styles.bottomBar}>
-        <Pressable
+        <TactilePressable
           onPress={handleAddToCart}
-          style={({ pressed }) => [
-            styles.cartBtn,
-            pressed && styles.btnPressed,
-          ]}>
+          haptic="success"
+          scaleTo={0.96}
+          style={styles.cartBtn}>
           <Feather name="shopping-bag" size={18} color={Colors.primary} />
           <Text style={styles.cartBtnText}>+ Keranjang</Text>
-        </Pressable>
+        </TactilePressable>
 
-        <Pressable
+        <TactilePressable
           onPress={handleBuyNow}
-          style={({ pressed }) => [
-            styles.buyBtn,
-            pressed && styles.btnPressed,
-          ]}>
+          haptic="medium"
+          scaleTo={0.96}
+          style={styles.buyBtn}>
           <Text style={styles.buyBtnText}>Beli Sekarang</Text>
-          <Feather name="arrow-right" size={16} color="#FFF" />
-        </Pressable>
+          <Feather name="arrow-right" size={16} color={Colors.onPrimary} />
+        </TactilePressable>
       </View>
     </SafeAreaView>
   );
@@ -294,9 +311,9 @@ const createStyles = (Colors: ThemePalette, darkMode: boolean) => StyleSheet.cre
     alignItems: 'center',
   },
   iconCircle: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: TouchTarget.min,
+    height: TouchTarget.min,
+    borderRadius: BorderRadius.full,
     backgroundColor: darkMode ? 'rgba(15, 23, 42, 0.86)' : 'rgba(255, 255, 255, 0.92)',
     alignItems: 'center',
     justifyContent: 'center',
@@ -307,7 +324,7 @@ const createStyles = (Colors: ThemePalette, darkMode: boolean) => StyleSheet.cre
     top: -2,
     right: -2,
     backgroundColor: Colors.primary,
-    borderRadius: 10,
+    borderRadius: BorderRadius.full,
     minWidth: 18,
     height: 18,
     alignItems: 'center',
@@ -315,31 +332,31 @@ const createStyles = (Colors: ThemePalette, darkMode: boolean) => StyleSheet.cre
     paddingHorizontal: 3,
   },
   cartBadgeText: {
-    color: '#FFF',
-    fontSize: 10,
-    fontWeight: '700',
+    color: Colors.onPrimary,
+    fontSize: Typography.sizes.badge,
+    fontWeight: Typography.weights.bold,
   },
   rightActions: {
     flexDirection: 'row',
-    gap: 10,
+    gap: Spacing.ms,
   },
   originBadge: {
     position: 'absolute',
-    bottom: 16,
-    left: 20,
+    bottom: Spacing.md,
+    left: Spacing.screenGutter,
     maxWidth: '88%',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    backgroundColor: 'rgba(30, 41, 59, 0.85)',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 8,
+    gap: Spacing.xs,
+    backgroundColor: Colors.overlayDark,
+    paddingHorizontal: Spacing.ms,
+    paddingVertical: Spacing.sm,
+    borderRadius: BorderRadius.sm,
   },
   originBadgeText: {
-    color: '#FFF',
-    fontSize: 12,
-    fontWeight: '600',
+    color: Colors.onOverlay,
+    fontSize: Typography.sizes.xs,
+    fontWeight: Typography.weights.semiBold,
     flexShrink: 1,
   },
   contentBody: {
@@ -524,9 +541,9 @@ const createStyles = (Colors: ThemePalette, darkMode: boolean) => StyleSheet.cre
     gap: 12,
   },
   stepBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
+    width: 40,
+    height: 40,
+    borderRadius: BorderRadius.full,
     backgroundColor: Colors.surface,
     borderWidth: 1,
     borderColor: Colors.border,
@@ -537,33 +554,33 @@ const createStyles = (Colors: ThemePalette, darkMode: boolean) => StyleSheet.cre
     opacity: 0.4,
   },
   stepNum: {
-    fontSize: 16,
-    fontWeight: '700',
+    fontSize: Typography.sizes.md,
+    fontWeight: Typography.weights.bold,
     color: Colors.text,
-    minWidth: 20,
+    minWidth: 24,
     textAlign: 'center',
   },
   toastContainer: {
     position: 'absolute',
-    bottom: 90,
+    bottom: 96,
     alignSelf: 'center',
     backgroundColor: Colors.secondary,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    borderRadius: 20,
-    shadowColor: '#000',
+    gap: Spacing.sm,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: Spacing.ms,
+    borderRadius: BorderRadius.full,
+    shadowColor: Colors.shadowColor,
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
+    shadowOpacity: 0.18,
     shadowRadius: 8,
     elevation: 4,
   },
   toastText: {
-    color: '#FFF',
-    fontSize: 12,
-    fontWeight: '700',
+    color: Colors.onSecondary,
+    fontSize: Typography.sizes.xs,
+    fontWeight: Typography.weights.bold,
   },
   bottomBar: {
     position: 'absolute',
@@ -573,11 +590,11 @@ const createStyles = (Colors: ThemePalette, darkMode: boolean) => StyleSheet.cre
     backgroundColor: Colors.surface,
     borderTopWidth: 1,
     borderTopColor: Colors.border,
-    paddingHorizontal: 20,
-    paddingTop: 12,
-    paddingBottom: Platform.OS === 'ios' ? 28 : 16,
+    paddingHorizontal: Spacing.screenGutter,
+    paddingTop: Spacing.ms,
+    paddingBottom: Platform.OS === 'ios' ? 28 : Spacing.md,
     flexDirection: 'row',
-    gap: 12,
+    gap: Spacing.ms,
   },
   cartBtn: {
     flex: 1,
@@ -585,16 +602,16 @@ const createStyles = (Colors: ThemePalette, darkMode: boolean) => StyleSheet.cre
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 14,
-    borderRadius: 14,
+    gap: Spacing.sm,
+    minHeight: TouchTarget.primaryCta,
+    borderRadius: BorderRadius.md,
     borderWidth: 1,
-    borderColor: '#FED7D0',
+    borderColor: Colors.primaryBorder,
   },
   cartBtnText: {
     color: Colors.primary,
-    fontSize: 14,
-    fontWeight: '700',
+    fontSize: Typography.sizes.base,
+    fontWeight: Typography.weights.bold,
   },
   buyBtn: {
     flex: 1.2,
@@ -602,16 +619,13 @@ const createStyles = (Colors: ThemePalette, darkMode: boolean) => StyleSheet.cre
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 14,
-    borderRadius: 14,
-  },
-  btnPressed: {
-    opacity: 0.85,
+    gap: Spacing.sm,
+    minHeight: TouchTarget.primaryCta,
+    borderRadius: BorderRadius.md,
   },
   buyBtnText: {
-    color: '#FFF',
-    fontSize: 14,
-    fontWeight: '700',
+    color: Colors.onPrimary,
+    fontSize: Typography.sizes.base,
+    fontWeight: Typography.weights.bold,
   },
 });

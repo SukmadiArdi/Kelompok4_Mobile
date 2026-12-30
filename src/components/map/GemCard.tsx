@@ -1,10 +1,12 @@
 import React, { useMemo } from 'react';
-import { View, Text, StyleSheet, Image, Pressable } from 'react-native';
+import { View, Text, StyleSheet, Image } from 'react-native';
 import { Ionicons, Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { HiddenGem } from '../../types';
+import { BorderRadius, Spacing, TouchTarget, Typography } from '../../constants/Theme';
 import { useAppTheme, ThemePalette } from '../../hooks/useAppTheme';
 import { useApp } from '../../context/AppContext';
+import { TactilePressable } from '../common/TactilePressable';
 
 import { openDirections } from '../../utils/mapUtils';
 import { getRemoteImageSource } from '../../utils/imageSource';
@@ -25,8 +27,8 @@ const GemCardComponent: React.FC<GemCardProps> = ({
   horizontal = false,
   onViewOnMap,
 }) => {
-  const { colors: Colors, darkMode } = useAppTheme();
-  const styles = useMemo(() => createStyles(Colors, darkMode), [Colors, darkMode]);
+  const { colors: Colors } = useAppTheme();
+  const styles = useMemo(() => createStyles(Colors), [Colors]);
   const { savedGemIds, toggleBookmarkGem } = useApp();
   const [imageError, setImageError] = React.useState(false);
   const isBookmarked = savedGemIds.includes(gem.id);
@@ -34,11 +36,11 @@ const GemCardComponent: React.FC<GemCardProps> = ({
   const getDifficultyColor = (diff?: string) => {
     switch (diff) {
       case 'Mudah':
-        return { bg: darkMode ? '#123328' : '#E8F5EE', text: darkMode ? '#6EE7B7' : '#1B4931' };
+        return { bg: Colors.successLight, text: Colors.successText };
       case 'Sedang':
-        return { bg: darkMode ? '#362B12' : '#FEF3C7', text: darkMode ? '#FCD34D' : '#B45309' };
+        return { bg: Colors.warningLight, text: Colors.warningText };
       case 'Menantang':
-        return { bg: darkMode ? '#3B181A' : '#FEE2E2', text: darkMode ? '#FCA5A5' : '#B91C1C' };
+        return { bg: Colors.dangerLight, text: Colors.dangerText };
       default:
         return { bg: Colors.surfaceSubtle, text: Colors.text };
     }
@@ -68,12 +70,11 @@ const GemCardComponent: React.FC<GemCardProps> = ({
 
   if (horizontal) {
     return (
-      <Pressable
+      <TactilePressable
         onPress={handleCardPress}
-        style={({ pressed }) => [
-          styles.horizontalCard,
-          pressed && styles.cardPressed,
-        ]}>
+        scaleTo={0.98}
+        haptic="light"
+        style={styles.horizontalCard}>
         <View style={styles.horizontalImageContainer}>
           <Image
             source={getRemoteImageSource(displayImage)}
@@ -116,14 +117,16 @@ const GemCardComponent: React.FC<GemCardProps> = ({
             </View>
           </View>
         </View>
-      </Pressable>
+      </TactilePressable>
     );
   }
 
   return (
-    <Pressable
+    <TactilePressable
       onPress={handleCardPress}
-      style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}>
+      scaleTo={0.985}
+      haptic="light"
+      style={styles.card}>
       <View style={styles.imageContainer}>
         <Image
           source={getRemoteImageSource(displayImage)}
@@ -131,7 +134,7 @@ const GemCardComponent: React.FC<GemCardProps> = ({
           resizeMode="cover"
           onError={() => setImageError(true)}
         />
-        
+
         {/* Badges on image */}
         <View style={styles.badgeRow}>
           <View style={styles.categoryBadge}>
@@ -149,27 +152,28 @@ const GemCardComponent: React.FC<GemCardProps> = ({
         </View>
 
         {/* Bookmark Button */}
-        <Pressable
+        <TactilePressable
           onPress={(e) => {
             e.stopPropagation();
             toggleBookmarkGem(gem.id);
           }}
-          style={({ pressed }) => [
-            styles.bookmarkBtn,
-            pressed && styles.btnPressed,
-          ]}
-          hitSlop={8}>
+          scaleTo={0.86}
+          haptic="selection"
+          accessibilityRole="button"
+          accessibilityLabel={isBookmarked ? 'Hapus bookmark' : 'Simpan destinasi'}
+          style={styles.bookmarkBtn}
+          hitSlop={TouchTarget.hitSlopMedium}>
           <Ionicons
             name={isBookmarked ? 'bookmark' : 'bookmark-outline'}
-            size={18}
+            size={20}
             color={isBookmarked ? Colors.primary : Colors.text}
           />
-        </Pressable>
+        </TactilePressable>
       </View>
 
       <View style={styles.content}>
         <View style={styles.locationRow}>
-          <Ionicons name="location-sharp" size={13} color={Colors.primary} />
+          <Ionicons name="location-sharp" size={14} color={Colors.primary} />
           <Text style={styles.locationText} numberOfLines={1}>
             {gemLocation}
           </Text>
@@ -193,45 +197,51 @@ const GemCardComponent: React.FC<GemCardProps> = ({
           </View>
         )}
 
-        <View style={styles.bestTimePill}>
-          <Feather name="sun" size={12} color={Colors.accent} />
-          <Text style={styles.bestTimeText} numberOfLines={1}>
-            {gemBestTime}
-          </Text>
-        </View>
-
-        {gem.ticketPriceLabel ? (
-          <View style={styles.ticketSummaryPill}>
-            <Ionicons name="ticket-outline" size={13} color={Colors.secondary} />
-            <Text style={styles.ticketSummaryText} numberOfLines={1}>
-              Tiket: {gem.ticketPriceLabel}
+        <View style={styles.metaPillsStack}>
+          <View style={styles.bestTimePill}>
+            <Feather name="sun" size={13} color={Colors.accent} />
+            <Text style={styles.bestTimeText} numberOfLines={1}>
+              {gemBestTime}
             </Text>
           </View>
-        ) : null}
+
+          {gem.ticketPriceLabel ? (
+            <View style={styles.ticketSummaryPill}>
+              <Ionicons name="ticket-outline" size={13} color={Colors.secondary} />
+              <Text style={styles.ticketSummaryText} numberOfLines={1}>
+                Tiket: {gem.ticketPriceLabel}
+              </Text>
+            </View>
+          ) : null}
+        </View>
 
         {/* Card Actions: Lihat di Peta & Petunjuk Arah */}
         <View style={styles.cardActionsRow}>
           {onViewOnMap && (
-            <Pressable
+            <TactilePressable
               onPress={(e) => {
                 e.stopPropagation();
                 onViewOnMap(gem);
               }}
+              scaleTo={0.95}
+              haptic="light"
               style={styles.cardActionMapBtn}>
-              <Ionicons name="map-outline" size={13} color={Colors.secondary} />
+              <Ionicons name="map-outline" size={15} color={Colors.secondary} />
               <Text style={styles.cardActionMapText}>Lihat di Peta</Text>
-            </Pressable>
+            </TactilePressable>
           )}
 
-          <Pressable
+          <TactilePressable
             onPress={(e) => {
               e.stopPropagation();
               openDirections(safeLat, safeLng, gemName);
             }}
+            scaleTo={0.95}
+            haptic="light"
             style={styles.cardActionGpsBtn}>
-            <Ionicons name="navigate-outline" size={13} color={Colors.primary} />
-            <Text style={styles.cardActionGpsText}>Petunjuk Arah (GPS)</Text>
-          </Pressable>
+            <Ionicons name="navigate-outline" size={15} color={Colors.primary} />
+            <Text style={styles.cardActionGpsText}>Petunjuk Arah</Text>
+          </TactilePressable>
         </View>
 
         <View style={styles.footerRow}>
@@ -265,28 +275,24 @@ const GemCardComponent: React.FC<GemCardProps> = ({
           </View>
         </View>
       </View>
-    </Pressable>
+    </TactilePressable>
   );
 };
 
-const createStyles = (Colors: ThemePalette, darkMode: boolean) => StyleSheet.create({
+const createStyles = (Colors: ThemePalette) => StyleSheet.create({
   card: {
     backgroundColor: Colors.surface,
-    borderRadius: 18,
-    marginBottom: 18,
+    borderRadius: BorderRadius.xl,
+    marginBottom: Spacing.md,
     overflow: 'hidden',
     borderWidth: 1,
     borderColor: Colors.border,
-    shadowColor: '#000',
+    shadowColor: Colors.shadowColor,
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.05,
+    shadowOpacity: 0.06,
     shadowRadius: 10,
     elevation: 2,
-    marginHorizontal: 20,
-  },
-  cardPressed: {
-    opacity: 0.96,
-    transform: [{ scale: 0.99 }],
+    marginHorizontal: Spacing.screenGutter,
   },
   imageContainer: {
     width: '100%',
@@ -301,133 +307,138 @@ const createStyles = (Colors: ThemePalette, darkMode: boolean) => StyleSheet.cre
   },
   badgeRow: {
     position: 'absolute',
-    top: 12,
-    left: 12,
-    right: 56,
+    top: Spacing.ms,
+    left: Spacing.ms,
+    right: 60,
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
-    gap: 6,
+    gap: Spacing.sm,
   },
   categoryBadge: {
-    backgroundColor: 'rgba(30, 41, 59, 0.85)',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 8,
+    backgroundColor: Colors.overlayDark,
+    paddingHorizontal: Spacing.ms,
+    paddingVertical: Spacing.xs,
+    borderRadius: BorderRadius.sm,
   },
   categoryBadgeText: {
-    color: '#FFF',
-    fontSize: 11,
-    fontWeight: '700',
+    color: Colors.onOverlay,
+    fontSize: Typography.sizes.xs,
+    fontWeight: Typography.weights.bold,
   },
   difficultyBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 8,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.xs,
+    borderRadius: BorderRadius.sm,
   },
   difficultyText: {
-    fontSize: 11,
-    fontWeight: '700',
+    fontSize: Typography.sizes.xs,
+    fontWeight: Typography.weights.bold,
   },
   bookmarkBtn: {
     position: 'absolute',
-    top: 12,
-    right: 12,
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    top: Spacing.ms,
+    right: Spacing.ms,
+    width: 40,
+    height: 40,
+    borderRadius: BorderRadius.full,
     backgroundColor: Colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#000',
+    shadowColor: Colors.shadowColor,
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 2,
-  },
-  btnPressed: {
-    opacity: 0.7,
+    shadowOpacity: 0.14,
+    shadowRadius: 6,
+    elevation: 3,
   },
   content: {
-    padding: 16,
+    padding: Spacing.cardPadding,
   },
   locationRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    marginBottom: 6,
+    gap: Spacing.xs,
+    marginBottom: Spacing.sm,
   },
   locationText: {
-    fontSize: 12,
+    fontSize: Typography.sizes.xs,
+    lineHeight: Typography.lineHeights.xs,
     color: Colors.textSecondary,
-    fontWeight: '500',
+    fontWeight: Typography.weights.medium,
     flex: 1,
   },
   title: {
-    fontSize: 16,
-    fontWeight: '700',
+    fontSize: Typography.sizes.md,
+    fontWeight: Typography.weights.bold,
     color: Colors.text,
-    lineHeight: 22,
-    marginBottom: 6,
+    lineHeight: Typography.lineHeights.md,
+    letterSpacing: Typography.letterSpacing.snug,
+    marginBottom: Spacing.sm,
   },
   description: {
-    fontSize: 13,
+    fontSize: Typography.sizes.sm,
     color: Colors.textSecondary,
-    lineHeight: 18,
-    marginBottom: 10,
+    lineHeight: Typography.lineHeights.sm,
+    marginBottom: Spacing.ms,
   },
   activitiesRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 6,
-    marginBottom: 10,
+    gap: Spacing.sm,
+    marginBottom: Spacing.ms,
   },
   activityChip: {
     backgroundColor: Colors.oceanLight,
     borderWidth: 1,
-    borderColor: darkMode ? '#1E3A5F' : '#BFDBFE',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 8,
+    borderColor: Colors.oceanBorder,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.xs,
+    borderRadius: BorderRadius.sm,
   },
   activityChipText: {
-    fontSize: 10.5,
-    fontWeight: '700',
+    fontSize: Typography.sizes.xs,
+    fontWeight: Typography.weights.semiBold,
     color: Colors.ocean,
+  },
+  metaPillsStack: {
+    gap: Spacing.sm,
+    marginBottom: Spacing.ms,
   },
   bestTimePill: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: Colors.accentLight,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
-    gap: 6,
-    marginBottom: 14,
+    borderWidth: 1,
+    borderColor: Colors.accentBorder,
+    paddingHorizontal: Spacing.ms,
+    paddingVertical: Spacing.sm,
+    borderRadius: BorderRadius.sm,
+    gap: Spacing.sm,
     alignSelf: 'flex-start',
     maxWidth: '100%',
   },
   bestTimeText: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: '#92400E',
+    fontSize: Typography.sizes.xs,
+    fontWeight: Typography.weights.semiBold,
+    color: Colors.accentText,
     flexShrink: 1,
   },
   ticketSummaryPill: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: Colors.secondaryLight,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
-    gap: 6,
-    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: Colors.secondaryBorder,
+    paddingHorizontal: Spacing.ms,
+    paddingVertical: Spacing.sm,
+    borderRadius: BorderRadius.sm,
+    gap: Spacing.sm,
     alignSelf: 'flex-start',
     maxWidth: '100%',
   },
   ticketSummaryText: {
-    fontSize: 11,
-    fontWeight: '700',
+    fontSize: Typography.sizes.xs,
+    fontWeight: Typography.weights.bold,
     color: Colors.secondary,
     flexShrink: 1,
   },
@@ -435,74 +446,74 @@ const createStyles = (Colors: ThemePalette, darkMode: boolean) => StyleSheet.cre
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 10,
-    paddingTop: 12,
+    gap: Spacing.ms,
+    paddingTop: Spacing.ms,
     borderTopWidth: 1,
     borderTopColor: Colors.borderLight,
   },
   contributorBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: Spacing.sm,
     flex: 1,
     minWidth: 0,
   },
   contributorAvatar: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+    width: 30,
+    height: 30,
+    borderRadius: BorderRadius.full,
   },
   contributorName: {
-    fontSize: 12,
-    fontWeight: '700',
+    fontSize: Typography.sizes.xs,
+    fontWeight: Typography.weights.bold,
     color: Colors.text,
   },
   contributorDate: {
-    fontSize: 10,
+    fontSize: Typography.sizes.xs,
     color: Colors.textSecondary,
   },
   statsRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 14,
+    gap: Spacing.md,
   },
   statItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: Spacing.xs,
   },
   statNumber: {
-    fontSize: 12,
-    fontWeight: '600',
+    fontSize: Typography.sizes.xs,
+    fontWeight: Typography.weights.semiBold,
     color: Colors.text,
   },
 
   // Horizontal Variant
   horizontalCard: {
-    width: 240,
+    width: 244,
     backgroundColor: Colors.surface,
-    borderRadius: 16,
+    borderRadius: BorderRadius.lg,
     overflow: 'hidden',
     borderWidth: 1,
     borderColor: Colors.border,
-    marginRight: 14,
-    shadowColor: '#000',
+    marginRight: Spacing.ms,
+    shadowColor: Colors.shadowColor,
     shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.04,
+    shadowOpacity: 0.05,
     shadowRadius: 8,
     elevation: 2,
   },
   horizontalImageContainer: {
     width: '100%',
-    height: 130,
+    height: 132,
     position: 'relative',
     overflow: 'hidden',
     backgroundColor: Colors.surfaceSubtle,
   },
   horizontalDifficultyBadge: {
     position: 'absolute',
-    top: 10,
-    left: 10,
+    top: Spacing.sm,
+    left: Spacing.sm,
   },
   horizontalImage: {
     width: '100%',
@@ -510,68 +521,70 @@ const createStyles = (Colors: ThemePalette, darkMode: boolean) => StyleSheet.cre
     resizeMode: 'cover',
   },
   horizontalContent: {
-    padding: 12,
+    padding: Spacing.ms,
   },
   horizontalTitle: {
-    fontSize: 14,
-    fontWeight: '700',
+    fontSize: Typography.sizes.base,
+    fontWeight: Typography.weights.bold,
     color: Colors.text,
-    lineHeight: 18,
-    marginVertical: 4,
+    lineHeight: Typography.lineHeights.base,
+    marginVertical: Spacing.xs,
   },
   horizontalFooter: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    marginTop: 6,
+    gap: Spacing.ms,
+    marginTop: Spacing.sm,
   },
   metaStat: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 3,
+    gap: Spacing.xs,
   },
   metaStatText: {
-    fontSize: 11,
+    fontSize: Typography.sizes.xs,
     color: Colors.textSecondary,
-    fontWeight: '600',
+    fontWeight: Typography.weights.semiBold,
   },
   cardActionsRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
-    gap: 8,
-    marginVertical: 10,
+    gap: Spacing.sm,
+    marginBottom: Spacing.ms,
   },
   cardActionMapBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
+    justifyContent: 'center',
+    gap: Spacing.sm,
+    minHeight: 40,
+    paddingHorizontal: Spacing.ms,
+    borderRadius: BorderRadius.md,
     backgroundColor: Colors.secondaryLight,
     borderWidth: 1,
-    borderColor: 'rgba(27, 73, 49, 0.2)',
+    borderColor: Colors.secondaryBorder,
   },
   cardActionMapText: {
-    fontSize: 11,
-    fontWeight: '700',
+    fontSize: Typography.sizes.xs,
+    fontWeight: Typography.weights.bold,
     color: Colors.secondary,
   },
   cardActionGpsBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
+    justifyContent: 'center',
+    gap: Spacing.sm,
+    minHeight: 40,
+    paddingHorizontal: Spacing.ms,
+    borderRadius: BorderRadius.md,
     backgroundColor: Colors.primaryLight,
     borderWidth: 1,
-    borderColor: 'rgba(217, 83, 56, 0.2)',
+    borderColor: Colors.primaryBorder,
   },
   cardActionGpsText: {
-    fontSize: 11,
-    fontWeight: '700',
+    fontSize: Typography.sizes.xs,
+    fontWeight: Typography.weights.bold,
     color: Colors.primary,
   },
 });

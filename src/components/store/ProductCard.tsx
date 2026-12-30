@@ -1,10 +1,12 @@
 import React, { useMemo } from 'react';
-import { View, Text, StyleSheet, Image, Pressable } from 'react-native';
+import { View, Text, StyleSheet, Image } from 'react-native';
 import { Ionicons, Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { ArtisanProduct } from '../../types';
+import { BorderRadius, Spacing, TouchTarget, Typography } from '../../constants/Theme';
 import { useAppTheme, ThemePalette } from '../../hooks/useAppTheme';
 import { useApp } from '../../context/AppContext';
+import { TactilePressable } from '../common/TactilePressable';
 import { getRemoteImageSource } from '../../utils/imageSource';
 
 interface ProductCardProps {
@@ -57,12 +59,11 @@ const ProductCardComponent: React.FC<ProductCardProps> = ({
 
   if (horizontal) {
     return (
-      <Pressable
+      <TactilePressable
         onPress={handleCardPress}
-        style={({ pressed }) => [
-          styles.horizontalCard,
-          pressed && styles.cardPressed,
-        ]}>
+        scaleTo={0.98}
+        haptic="light"
+        style={styles.horizontalCard}>
         <View style={styles.horizontalImageContainer}>
           <Image
             source={getRemoteImageSource(displayImage)}
@@ -92,39 +93,42 @@ const ProductCardComponent: React.FC<ProductCardProps> = ({
           )}
 
           <View style={styles.horizontalFooter}>
-            <Text style={[styles.priceText, { flex: 1, paddingRight: 6 }]} numberOfLines={1}>
+            <Text style={[styles.priceText, { flex: 1, paddingRight: Spacing.sm }]} numberOfLines={1}>
               {formatPrice(product.price)}
             </Text>
-            <Pressable
+            <TactilePressable
               onPress={handleAddToCart}
-              style={({ pressed }) => [
-                styles.addMiniBtn,
-                pressed && styles.btnPressed,
-              ]}
-              hitSlop={8}>
-              <Feather name="plus" size={14} color="#FFF" />
-            </Pressable>
+              scaleTo={0.88}
+              haptic="success"
+              accessibilityRole="button"
+              accessibilityLabel={`Tambah ${prodName} ke keranjang`}
+              style={styles.addMiniBtn}
+              hitSlop={TouchTarget.hitSlopMedium}>
+              <Feather name="plus" size={16} color={Colors.onPrimary} />
+            </TactilePressable>
           </View>
         </View>
-      </Pressable>
+      </TactilePressable>
     );
   }
 
   return (
-    <Pressable
+    <TactilePressable
       onPress={handleCardPress}
-      style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}>
+      scaleTo={0.985}
+      haptic="light"
+      style={styles.card}>
       <View style={styles.imageContainer}>
         <Image
           source={getRemoteImageSource(displayImage)}
           style={styles.image}
           onError={() => setImageError(true)}
         />
-        
+
         {/* Village & Artisan origin badge */}
         {product.artisan && (
           <View style={styles.villageBadge}>
-            <Ionicons name="location-sharp" size={11} color="#FFF" />
+            <Ionicons name="location-sharp" size={12} color={Colors.onOverlay} />
             <Text style={styles.villageText} numberOfLines={1}>
               {artisanVillage}, {artisanCity}
             </Text>
@@ -132,22 +136,23 @@ const ProductCardComponent: React.FC<ProductCardProps> = ({
         )}
 
         {/* Favorite Button */}
-        <Pressable
+        <TactilePressable
           onPress={(e) => {
             e.stopPropagation();
             toggleFavoriteProduct(product.id);
           }}
-          style={({ pressed }) => [
-            styles.favBtn,
-            pressed && styles.btnPressed,
-          ]}
-          hitSlop={8}>
+          scaleTo={0.86}
+          haptic="selection"
+          accessibilityRole="button"
+          accessibilityLabel={isFavorite ? 'Hapus dari favorit' : 'Simpan ke favorit'}
+          style={styles.favBtn}
+          hitSlop={TouchTarget.hitSlopMedium}>
           <Ionicons
             name={isFavorite ? 'heart' : 'heart-outline'}
-            size={18}
+            size={20}
             color={isFavorite ? Colors.primary : Colors.text}
           />
-        </Pressable>
+        </TactilePressable>
       </View>
 
       <View style={styles.content}>
@@ -156,7 +161,7 @@ const ProductCardComponent: React.FC<ProductCardProps> = ({
             {prodCategory}
           </Text>
           <View style={styles.ratingRow}>
-            <Ionicons name="star" size={11} color={Colors.accent} />
+            <Ionicons name="star" size={12} color={Colors.accent} />
             <Text style={styles.ratingText}>{prodRating}</Text>
             <Text style={styles.salesText}>({prodSales} terjual)</Text>
           </View>
@@ -176,7 +181,7 @@ const ProductCardComponent: React.FC<ProductCardProps> = ({
                   {artisanName}
                 </Text>
                 {product.artisan.verified && (
-                  <MaterialCommunityIcons name="check-decagram" size={12} color={Colors.ocean} />
+                  <MaterialCommunityIcons name="check-decagram" size={14} color={Colors.ocean} />
                 )}
               </View>
               <Text style={styles.artisanCraft} numberOfLines={1}>
@@ -197,43 +202,38 @@ const ProductCardComponent: React.FC<ProductCardProps> = ({
             <Text style={styles.priceText}>{formatPrice(product.price)}</Text>
           </View>
 
-          <Pressable
+          <TactilePressable
             onPress={handleAddToCart}
-            style={({ pressed }) => [
-              styles.addBtn,
-              pressed && styles.btnPressed,
-            ]}>
-            <Feather name="shopping-bag" size={14} color="#FFF" />
+            scaleTo={0.95}
+            haptic="success"
+            style={styles.addBtn}>
+            <Feather name="shopping-bag" size={15} color={Colors.onPrimary} />
             <Text style={styles.addBtnText}>Beli</Text>
-          </Pressable>
+          </TactilePressable>
         </View>
       </View>
-    </Pressable>
+    </TactilePressable>
   );
 };
 
 const createStyles = (Colors: ThemePalette) => StyleSheet.create({
   card: {
     backgroundColor: Colors.surface,
-    borderRadius: 18,
-    marginBottom: 18,
+    borderRadius: BorderRadius.xl,
+    marginBottom: Spacing.md,
     overflow: 'hidden',
     borderWidth: 1,
     borderColor: Colors.border,
-    shadowColor: '#000',
+    shadowColor: Colors.shadowColor,
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.05,
+    shadowOpacity: 0.06,
     shadowRadius: 10,
     elevation: 2,
-    marginHorizontal: 20,
-  },
-  cardPressed: {
-    opacity: 0.96,
-    transform: [{ scale: 0.99 }],
+    marginHorizontal: Spacing.screenGutter,
   },
   imageContainer: {
     width: '100%',
-    height: 190,
+    height: 192,
     position: 'relative',
     backgroundColor: Colors.surfaceSubtle,
   },
@@ -244,92 +244,90 @@ const createStyles = (Colors: ThemePalette) => StyleSheet.create({
   },
   villageBadge: {
     position: 'absolute',
-    bottom: 10,
-    left: 10,
+    bottom: Spacing.ms,
+    left: Spacing.ms,
     maxWidth: '88%',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    backgroundColor: 'rgba(30, 41, 59, 0.85)',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
+    gap: Spacing.xs,
+    backgroundColor: Colors.overlayDark,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.xs,
+    borderRadius: BorderRadius.sm,
   },
   villageText: {
-    color: '#FFF',
-    fontSize: 10,
-    fontWeight: '600',
+    color: Colors.onOverlay,
+    fontSize: Typography.sizes.xs,
+    fontWeight: Typography.weights.semiBold,
     flexShrink: 1,
   },
   favBtn: {
     position: 'absolute',
-    top: 10,
-    right: 10,
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    top: Spacing.ms,
+    right: Spacing.ms,
+    width: 40,
+    height: 40,
+    borderRadius: BorderRadius.full,
     backgroundColor: Colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#000',
+    shadowColor: Colors.shadowColor,
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 2,
-  },
-  btnPressed: {
-    opacity: 0.7,
+    shadowOpacity: 0.14,
+    shadowRadius: 6,
+    elevation: 3,
   },
   content: {
-    padding: 16,
+    padding: Spacing.cardPadding,
   },
   categoryRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 8,
-    marginBottom: 6,
+    gap: Spacing.sm,
+    marginBottom: Spacing.sm,
   },
   categoryText: {
-    fontSize: 11,
+    fontSize: Typography.sizes.xs,
     color: Colors.primary,
-    fontWeight: '700',
+    fontWeight: Typography.weights.bold,
     flex: 1,
   },
   ratingRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 3,
+    gap: Spacing.xs,
   },
   ratingText: {
-    fontSize: 11,
-    fontWeight: '700',
+    fontSize: Typography.sizes.xs,
+    fontWeight: Typography.weights.bold,
     color: Colors.text,
   },
   salesText: {
-    fontSize: 11,
+    fontSize: Typography.sizes.xs,
     color: Colors.textSecondary,
   },
   title: {
-    fontSize: 15,
-    fontWeight: '700',
+    fontSize: Typography.sizes.md,
+    fontWeight: Typography.weights.bold,
     color: Colors.text,
-    lineHeight: 21,
-    marginBottom: 10,
+    lineHeight: Typography.lineHeights.md,
+    letterSpacing: Typography.letterSpacing.snug,
+    marginBottom: Spacing.ms,
   },
   artisanCard: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: Colors.surfaceSubtle,
-    padding: 8,
-    borderRadius: 10,
-    marginBottom: 12,
-    gap: 8,
+    padding: Spacing.sm,
+    borderRadius: BorderRadius.md,
+    marginBottom: Spacing.ms,
+    gap: Spacing.sm,
   },
   artisanAvatar: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+    width: 32,
+    height: 32,
+    borderRadius: BorderRadius.full,
   },
   artisanInfo: {
     flex: 1,
@@ -337,69 +335,71 @@ const createStyles = (Colors: ThemePalette) => StyleSheet.create({
   artisanTitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 3,
+    gap: Spacing.xs,
   },
   artisanName: {
-    fontSize: 11,
-    fontWeight: '700',
+    fontSize: Typography.sizes.xs,
+    fontWeight: Typography.weights.bold,
     color: Colors.text,
     flexShrink: 1,
   },
   artisanCraft: {
-    fontSize: 10,
+    fontSize: Typography.sizes.xs,
     color: Colors.textSecondary,
+    marginTop: Spacing.xxs,
   },
   footerRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingTop: 10,
+    paddingTop: Spacing.ms,
     borderTopWidth: 1,
     borderTopColor: Colors.borderLight,
   },
   originalPrice: {
-    fontSize: 11,
+    fontSize: Typography.sizes.xs,
     color: Colors.textMuted,
     textDecorationLine: 'line-through',
   },
   priceText: {
-    fontSize: 16,
-    fontWeight: '800',
+    fontSize: Typography.sizes.md,
+    fontWeight: Typography.weights.extraBold,
     color: Colors.text,
   },
   addBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    justifyContent: 'center',
+    gap: Spacing.sm,
     backgroundColor: Colors.primary,
-    paddingHorizontal: 16,
-    paddingVertical: 9,
-    borderRadius: 12,
+    minHeight: TouchTarget.min,
+    paddingHorizontal: Spacing.md,
+    borderRadius: BorderRadius.md,
   },
   addBtnText: {
-    color: '#FFF',
-    fontSize: 13,
-    fontWeight: '700',
+    color: Colors.onPrimary,
+    fontSize: Typography.sizes.sm,
+    fontWeight: Typography.weights.bold,
   },
 
   // Horizontal Card
   horizontalCard: {
-    width: 200,
+    width: 212,
     backgroundColor: Colors.surface,
-    borderRadius: 14,
+    borderRadius: BorderRadius.lg,
     overflow: 'hidden',
     borderWidth: 1,
     borderColor: Colors.border,
-    marginRight: 14,
-    shadowColor: '#000',
+    marginRight: Spacing.ms,
+    shadowColor: Colors.shadowColor,
     shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.04,
+    shadowOpacity: 0.05,
     shadowRadius: 6,
     elevation: 2,
   },
   horizontalImageContainer: {
     width: '100%',
-    height: 120,
+    height: 128,
     position: 'relative',
     overflow: 'hidden',
     backgroundColor: Colors.surfaceSubtle,
@@ -410,30 +410,30 @@ const createStyles = (Colors: ThemePalette) => StyleSheet.create({
     resizeMode: 'cover',
   },
   horizontalContent: {
-    padding: 10,
+    padding: Spacing.ms,
   },
   horizontalTitle: {
-    fontSize: 13,
-    fontWeight: '700',
+    fontSize: Typography.sizes.sm,
+    fontWeight: Typography.weights.bold,
     color: Colors.text,
-    lineHeight: 18,
-    marginBottom: 4,
+    lineHeight: Typography.lineHeights.sm,
+    marginBottom: Spacing.xs,
   },
   artisanRow: {
-    marginBottom: 6,
+    marginBottom: Spacing.sm,
   },
   horizontalFooter: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingTop: 6,
+    paddingTop: Spacing.sm,
     borderTopWidth: 1,
     borderTopColor: Colors.borderLight,
   },
   addMiniBtn: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
+    width: 36,
+    height: 36,
+    borderRadius: BorderRadius.full,
     backgroundColor: Colors.primary,
     alignItems: 'center',
     justifyContent: 'center',

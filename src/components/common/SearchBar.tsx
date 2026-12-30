@@ -1,7 +1,9 @@
 import React, { useMemo } from 'react';
-import { View, TextInput, StyleSheet, Pressable, Text } from 'react-native';
+import { View, TextInput, StyleSheet, Text } from 'react-native';
 import { Feather } from '@expo/vector-icons';
+import { BorderRadius, Spacing, TouchTarget, Typography } from '../../constants/Theme';
 import { useAppTheme, ThemePalette } from '../../hooks/useAppTheme';
+import { TactilePressable } from './TactilePressable';
 
 interface SearchBarProps {
   value: string;
@@ -20,8 +22,8 @@ export const SearchBar: React.FC<SearchBarProps> = ({
   showFilter = true,
   filterBadgeCount = 0,
 }) => {
-  const { colors: Colors, darkMode } = useAppTheme();
-  const styles = useMemo(() => createStyles(Colors, darkMode), [Colors, darkMode]);
+  const { colors: Colors } = useAppTheme();
+  const styles = useMemo(() => createStyles(Colors), [Colors]);
 
   return (
     <View style={styles.container}>
@@ -35,90 +37,93 @@ export const SearchBar: React.FC<SearchBarProps> = ({
           placeholderTextColor={Colors.textMuted}
         />
         {value.length > 0 && (
-          <Pressable
+          <TactilePressable
             onPress={() => onChangeText('')}
-            hitSlop={8}
+            haptic="selection"
+            scaleTo={0.9}
+            hitSlop={TouchTarget.hitSlopMedium}
             accessibilityRole="button"
             accessibilityLabel="Hapus kata kunci pencarian"
             style={styles.clearButton}>
-            <Feather name="x-circle" size={16} color={Colors.textMuted} />
-          </Pressable>
+            <Feather name="x-circle" size={18} color={Colors.textMuted} />
+          </TactilePressable>
         )}
       </View>
 
       {showFilter && (
-        <Pressable
+        <TactilePressable
           onPress={onFilterPress}
+          haptic="selection"
+          scaleTo={0.94}
           accessibilityRole="button"
           accessibilityLabel={
             filterBadgeCount > 0 ? `Buka filter (${filterBadgeCount} aktif)` : 'Buka filter'
           }
-          style={({ pressed }) => [
+          style={[
             styles.filterButton,
             filterBadgeCount > 0 && styles.filterButtonActive,
-            pressed && styles.buttonPressed,
           ]}>
           <Feather
             name="sliders"
             size={18}
-            color={filterBadgeCount > 0 ? '#FFF' : Colors.primary}
+            color={filterBadgeCount > 0 ? Colors.onPrimary : Colors.primary}
           />
           {filterBadgeCount > 0 && (
             <View style={styles.filterBadge}>
               <Text style={styles.filterBadgeText}>{filterBadgeCount}</Text>
             </View>
           )}
-        </Pressable>
+        </TactilePressable>
       )}
     </View>
   );
 };
 
-const createStyles = (Colors: ThemePalette, darkMode: boolean) => StyleSheet.create({
+const createStyles = (Colors: ThemePalette) => StyleSheet.create({
   container: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    paddingHorizontal: 20,
-    marginBottom: 16,
+    gap: Spacing.ms,
+    paddingHorizontal: Spacing.screenGutter,
+    marginBottom: Spacing.md,
   },
   inputContainer: {
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: Colors.surface,
-    borderRadius: 14,
-    paddingHorizontal: 14,
-    height: 48,
+    borderRadius: BorderRadius.lg,
+    paddingHorizontal: Spacing.md,
+    height: TouchTarget.comfortable,
     borderWidth: 1,
     borderColor: Colors.border,
-    shadowColor: '#000',
+    shadowColor: Colors.shadowColor,
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.03,
+    shadowOpacity: 0.04,
     shadowRadius: 6,
     elevation: 1,
   },
   searchIcon: {
-    marginRight: 8,
+    marginRight: Spacing.sm,
   },
   input: {
     flex: 1,
-    fontSize: 14,
+    fontSize: Typography.sizes.base,
     color: Colors.text,
     paddingVertical: 0,
   },
   clearButton: {
-    padding: 4,
+    padding: Spacing.xs,
   },
   filterButton: {
-    width: 48,
-    height: 48,
-    borderRadius: 14,
+    width: TouchTarget.comfortable,
+    height: TouchTarget.comfortable,
+    borderRadius: BorderRadius.lg,
     backgroundColor: Colors.primaryLight,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: darkMode ? Colors.border : '#FED7D0',
+    borderColor: Colors.primaryBorder,
     position: 'relative',
   },
   filterButtonActive: {
@@ -132,20 +137,17 @@ const createStyles = (Colors: ThemePalette, darkMode: boolean) => StyleSheet.cre
     backgroundColor: Colors.secondary,
     minWidth: 18,
     height: 18,
-    borderRadius: 9,
+    borderRadius: BorderRadius.full,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 4,
+    paddingHorizontal: Spacing.xs,
     borderWidth: 2,
     borderColor: Colors.surface,
   },
   filterBadgeText: {
-    color: '#FFF',
-    fontSize: 10,
-    fontWeight: '800',
-  },
-  buttonPressed: {
-    opacity: 0.7,
+    color: Colors.onSecondary,
+    fontSize: Typography.sizes.badge,
+    fontWeight: Typography.weights.extraBold,
   },
 });
 
