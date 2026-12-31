@@ -17,7 +17,6 @@ import { useAppTheme, ThemePalette } from '@/src/hooks/useAppTheme';
 import { useApp } from '@/src/context/AppContext';
 import { Header } from '@/src/components/common/Header';
 import { SearchBar } from '@/src/components/common/SearchBar';
-import { CategoryPills } from '@/src/components/common/CategoryPills';
 import {
   CatalogFilterModal,
   type FilterPillOption,
@@ -227,13 +226,6 @@ export default function ExperiencesScreen() {
               placeholder="Cari workshop, kota, atau nama pemandu..."
               onFilterPress={handleOpenFilterModal}
               filterBadgeCount={activeFiltersCount}
-            />
-
-            {/* Category Pills */}
-            <CategoryPills
-              categories={CATEGORIES}
-              activeCategory={selectedCategory}
-              onSelectCategory={setSelectedCategory}
             />
 
             {/* Active Filter Chips Strip */}

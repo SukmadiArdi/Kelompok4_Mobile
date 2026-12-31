@@ -22,7 +22,6 @@ import { useApp } from '@/src/context/AppContext';
 import { useTabBarBottomOffset } from '@/src/components/navigation/CustomTabBar';
 import { Header } from '@/src/components/common/Header';
 import { SearchBar } from '@/src/components/common/SearchBar';
-import { CategoryPills } from '@/src/components/common/CategoryPills';
 import { InteractiveMap } from '@/src/components/map/InteractiveMap';
 import { LokaltripMapView } from '@/components/LokaltripMapView';
 import { GemCard } from '@/src/components/map/GemCard';
@@ -582,13 +581,6 @@ export default function MapScreen() {
           placeholder="Cari pantai, gunung, sunrise, camp, air terjun..."
           onFilterPress={handleOpenFilterModal}
           filterBadgeCount={activeFiltersCount}
-        />
-
-        {/* Category Horizontal Pills */}
-        <CategoryPills
-          categories={categories}
-          activeCategory={selectedCategory}
-          onSelectCategory={setSelectedCategory}
         />
 
         {/* Quick Activity Filter Strip (Sunrise, Sunset, Camp, Trekking, dll.) */}

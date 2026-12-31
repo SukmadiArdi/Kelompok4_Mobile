@@ -23,7 +23,6 @@ import { useApp } from '@/src/context/AppContext';
 import { useTabBarBottomOffset } from '@/src/components/navigation/CustomTabBar';
 import { Header } from '@/src/components/common/Header';
 import { SearchBar } from '@/src/components/common/SearchBar';
-import { CategoryPills } from '@/src/components/common/CategoryPills';
 import { TactilePressable } from '@/src/components/common/TactilePressable';
 import {
   CatalogFilterModal,
@@ -246,13 +245,6 @@ export default function StoreScreen() {
               placeholder="Cari kain tenun, gerabah, pengrajin, kota..."
               onFilterPress={handleOpenFilterModal}
               filterBadgeCount={activeFiltersCount}
-            />
-
-            {/* Category Pills */}
-            <CategoryPills
-              categories={CATEGORIES}
-              activeCategory={selectedCategory}
-              onSelectCategory={setSelectedCategory}
             />
 
             {/* Active Filter Chips Strip */}
