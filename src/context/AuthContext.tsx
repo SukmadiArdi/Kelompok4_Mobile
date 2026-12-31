@@ -5,16 +5,21 @@ import { User, AuthResponse } from '../types';
 import { authService, generateMockJwt, mapSupabaseUser } from '../services/authService';
 import { supabase } from '../lib/supabase';
 import { tokenStorage } from '../utils/tokenStorage';
+import { getUserRole, hasPermission, isAdminUser, Permission, UserRole } from '../utils/rbac';
 
 interface AuthContextType {
   user: User | null;
   session: Session | null;
+  role: UserRole;
+  isAdmin: boolean;
+  can: (permission: Permission) => boolean;
   isAuthenticated: boolean;
   isInitializing: boolean;
   isLoading: boolean;
   login: (email: string, password: string) => Promise<AuthResponse>;
   register: (name: string, email: string, password: string, phone?: string) => Promise<AuthResponse>;
   loginDemo: () => Promise<void>;
+  loginDemoAdmin: () => Promise<void>;
   logout: () => Promise<void>;
   updateProfile: (updates: Partial<User>) => Promise<AuthResponse>;
   updateAvatar: (avatarUri: string) => Promise<AuthResponse>;
@@ -179,7 +184,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   );
 
   /**
-   * 1-Click Demo Login
+   * 1-Click Demo Login (Traveler)
    */
   const loginDemo = useCallback(async (): Promise<void> => {
     setIsActionLoading(true);
@@ -187,6 +192,21 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const demoUser = await authService.loginDemo();
       setSession(null);
       setUser(demoUser);
+      setIsAuthenticated(true);
+    } finally {
+      setIsActionLoading(false);
+    }
+  }, []);
+
+  /**
+   * 1-Click Demo Login (Admin / Kurator untuk RBAC)
+   */
+  const loginDemoAdmin = useCallback(async (): Promise<void> => {
+    setIsActionLoading(true);
+    try {
+      const adminUser = await authService.loginDemoAdmin();
+      setSession(null);
+      setUser(adminUser);
       setIsAuthenticated(true);
     } finally {
       setIsActionLoading(false);
@@ -238,17 +258,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const isLoading = isInitializing || isActionLoading;
+  const role = getUserRole(user);
+  const isAdmin = isAdminUser(user);
+  const can = useCallback((permission: Permission) => hasPermission(user, permission), [user]);
 
   const contextValue = useMemo<AuthContextType>(
     () => ({
       user,
       session,
+      role,
+      isAdmin,
+      can,
       isAuthenticated,
       isInitializing,
       isLoading,
       login,
       register,
       loginDemo,
+      loginDemoAdmin,
       logout,
       updateProfile,
       updateAvatar,
@@ -257,12 +284,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     [
       user,
       session,
+      role,
+      isAdmin,
+      can,
       isAuthenticated,
       isInitializing,
       isLoading,
       login,
       register,
       loginDemo,
+      loginDemoAdmin,
       logout,
       updateProfile,
       updateAvatar,

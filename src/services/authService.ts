@@ -506,7 +506,7 @@ class AuthService {
   }
 
   /**
-   * 1-Click Demo Login
+   * 1-Click Demo Login (Traveler)
    */
   async loginDemo(): Promise<User> {
     const accessToken = generateMockJwt(DEFAULT_DEMO_USER.id, DEFAULT_DEMO_USER.email);
@@ -514,6 +514,17 @@ class AuthService {
     await tokenStorage.saveToken(accessToken);
     await this.persistUserSession(DEFAULT_DEMO_USER);
     return DEFAULT_DEMO_USER;
+  }
+
+  /**
+   * 1-Click Demo Login (Admin / Kurator untuk demonstrasi RBAC)
+   */
+  async loginDemoAdmin(): Promise<User> {
+    const accessToken = generateMockJwt(DEFAULT_DEMO_ADMIN.id, DEFAULT_DEMO_ADMIN.email);
+    console.log('Supabase JWT Token:', accessToken);
+    await tokenStorage.saveToken(accessToken);
+    await this.persistUserSession(DEFAULT_DEMO_ADMIN);
+    return DEFAULT_DEMO_ADMIN;
   }
 
   /**

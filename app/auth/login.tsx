@@ -30,7 +30,7 @@ import { triggerHaptic } from '@/src/utils/haptics';
 export default function LoginScreen() {
   const { colors: Colors } = useAppTheme();
   const styles = useMemo(() => createStyles(Colors), [Colors]);
-  const { login, loginDemo, isLoading } = useAuth();
+  const { login, loginDemo, loginDemoAdmin, isLoading } = useAuth();
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -75,6 +75,21 @@ export default function LoginScreen() {
     } catch {
       triggerHaptic('warning');
       setErrorMessage('Gagal menggunakan akun demo.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDemoAdminLogin = async () => {
+    setErrorMessage('');
+    setSubmitting(true);
+    try {
+      await loginDemoAdmin();
+      triggerHaptic('success');
+      router.replace('/(tabs)');
+    } catch {
+      triggerHaptic('warning');
+      setErrorMessage('Gagal menggunakan akun demo Admin.');
     } finally {
       setSubmitting(false);
     }
@@ -219,18 +234,31 @@ export default function LoginScreen() {
               <View style={styles.dividerLine} />
             </View>
 
-            {/* Quick Demo Login Button */}
-            <TactilePressable
-              style={styles.demoBtn}
-              onPress={handleDemoLogin}
-              haptic="medium"
-              scaleTo={0.97}
-              disabled={submitting || isLoading}>
-              <MaterialCommunityIcons name="lightning-bolt" size={20} color={Colors.accent} />
-              <Text style={styles.demoBtnText}>Masuk Cepat (Akun Demo)</Text>
-            </TactilePressable>
+            {/* Quick Demo Login Buttons (RBAC: Traveler vs Admin) */}
+            <View style={styles.demoRow}>
+              <TactilePressable
+                style={[styles.demoBtn, styles.demoBtnHalf]}
+                onPress={handleDemoLogin}
+                haptic="medium"
+                scaleTo={0.97}
+                disabled={submitting || isLoading}>
+                <MaterialCommunityIcons name="lightning-bolt" size={18} color={Colors.accent} />
+                <Text style={styles.demoBtnText}>Demo Traveler</Text>
+              </TactilePressable>
+
+              <TactilePressable
+                style={[styles.demoAdminBtn, styles.demoBtnHalf]}
+                onPress={handleDemoAdminLogin}
+                haptic="medium"
+                scaleTo={0.97}
+                disabled={submitting || isLoading}>
+                <Ionicons name="shield-checkmark" size={17} color={Colors.primary} />
+                <Text style={styles.demoAdminBtnText}>Demo Admin</Text>
+              </TactilePressable>
+            </View>
             <Text style={styles.demoHint}>
-              Demo user: Arya Wibowo (arya.wibowo@lokaltrip.id / password123)
+              Traveler: arya.wibowo@lokaltrip.id / password123{'\n'}
+              Admin Kurator: admin@lokaltrip.id / Demo1234!
             </Text>
           </View>
 
@@ -445,11 +473,19 @@ const createStyles = (Colors: ThemePalette) => StyleSheet.create({
     color: Colors.textMuted,
     fontWeight: Typography.weights.semiBold,
   },
+  demoRow: {
+    flexDirection: 'row',
+    gap: Spacing.sm,
+  },
+  demoBtnHalf: {
+    flex: 1,
+    paddingHorizontal: Spacing.sm,
+  },
   demoBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: Spacing.sm,
+    gap: 6,
     backgroundColor: Colors.accentLight,
     borderWidth: 1,
     borderColor: Colors.accentBorder,
@@ -457,15 +493,32 @@ const createStyles = (Colors: ThemePalette) => StyleSheet.create({
     borderRadius: BorderRadius.md,
   },
   demoBtnText: {
-    fontSize: Typography.sizes.sm,
+    fontSize: Typography.sizes.xs,
     fontWeight: Typography.weights.bold,
     color: Colors.accentText,
+  },
+  demoAdminBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: Colors.primaryLight,
+    borderWidth: 1,
+    borderColor: Colors.primaryBorder,
+    height: TouchTarget.comfortable,
+    borderRadius: BorderRadius.md,
+  },
+  demoAdminBtnText: {
+    fontSize: Typography.sizes.xs,
+    fontWeight: Typography.weights.bold,
+    color: Colors.primary,
   },
   demoHint: {
     fontSize: Typography.sizes.xs,
     color: Colors.textMuted,
     textAlign: 'center',
     marginTop: Spacing.sm,
+    lineHeight: 18,
   },
   footerRow: {
     flexDirection: 'row',
