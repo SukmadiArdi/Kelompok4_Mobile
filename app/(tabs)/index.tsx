@@ -1,5 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
+  FlatList,
+  Platform,
   View,
   Text,
   StyleSheet,
@@ -12,12 +14,20 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons, Feather, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router, useScrollToTop } from 'expo-router';
 import { useColorScheme } from '@/components/useColorScheme';
-import { getThemeColors, isDarkTheme } from '@/src/constants/Theme';
+import {
+  BorderRadius,
+  Spacing,
+  TouchTarget,
+  Typography,
+  getThemeColors,
+  isDarkTheme,
+} from '@/src/constants/Theme';
 import type { ThemePalette } from '@/src/hooks/useAppTheme';
 import { useApp } from '@/src/context/AppContext';
 import { useAuth } from '@/src/context/AuthContext';
 import { Header } from '@/src/components/common/Header';
 import { SearchBar } from '@/src/components/common/SearchBar';
+import { TactilePressable } from '@/src/components/common/TactilePressable';
 import { ExperienceCard } from '@/src/components/experiences/ExperienceCard';
 import { GemCard } from '@/src/components/map/GemCard';
 import { ProductCard } from '@/src/components/store/ProductCard';
@@ -57,7 +67,7 @@ export default function HomeScreen() {
     userPreferences,
   } = useApp();
   const { user, isAuthenticated } = useAuth();
-  const gps = useLokaltripLocation();
+  const gps = useLokaltripLocation({ watch: false });
   const weatherDestinations = useMemo(() => getWeatherDestinations(gems), [gems]);
 
   // Titik cuaca lokasi terkini (dibulatkan ke 2 desimal ~1,1 km agar tidak spam API saat GPS bergeser kecil)
@@ -140,36 +150,48 @@ export default function HomeScreen() {
     );
   };
 
-  // Filter based on trimmed search query across key fields
+  // Filter based on trimmed search query across key fields (memoized to avoid recomputation on scroll/focus)
   const searchQuery = search.trim().toLowerCase();
 
-  const filteredExperiences = (experiences || []).filter((e) => {
-    if (!e) return false;
-    if (!searchQuery) return true;
-    const fields = [e.title, e.location, e.city, e.province, e.category, e.guide?.name];
-    return fields.some((field) => (field || '').toLowerCase().includes(searchQuery));
-  });
+  const filteredExperiences = useMemo(() => {
+    return (experiences || []).filter((e) => {
+      if (!e) return false;
+      if (!searchQuery) return true;
+      const fields = [e.title, e.location, e.city, e.province, e.category, e.guide?.name];
+      return fields.some((field) => (field || '').toLowerCase().includes(searchQuery));
+    });
+  }, [experiences, searchQuery]);
 
-  const filteredGems = (gems || []).filter((g) => {
-    if (!g) return false;
-    if (!searchQuery) return true;
-    const fields = [g.name, g.location, g.city, g.province, g.category];
-    return fields.some((field) => (field || '').toLowerCase().includes(searchQuery));
-  });
+  const filteredGems = useMemo(() => {
+    return (gems || []).filter((g) => {
+      if (!g) return false;
+      if (!searchQuery) return true;
+      const fields = [g.name, g.location, g.city, g.province, g.category];
+      return fields.some((field) => (field || '').toLowerCase().includes(searchQuery));
+    });
+  }, [gems, searchQuery]);
 
-  const filteredProducts = (products || []).filter((p) => {
-    if (!p) return false;
-    if (!searchQuery) return true;
-    const fields = [
-      p.name,
-      p.category,
-      p.artisan?.name,
-      p.artisan?.village,
-      p.artisan?.city,
-      p.artisan?.province,
-    ];
-    return fields.some((field) => (field || '').toLowerCase().includes(searchQuery));
-  });
+  // Show top 10 highlight gems on Home carousel when not searching (all 36 live in Jelajah Map)
+  const homePreviewGems = useMemo(
+    () => (searchQuery ? filteredGems : filteredGems.slice(0, 10)),
+    [filteredGems, searchQuery]
+  );
+
+  const filteredProducts = useMemo(() => {
+    return (products || []).filter((p) => {
+      if (!p) return false;
+      if (!searchQuery) return true;
+      const fields = [
+        p.name,
+        p.category,
+        p.artisan?.name,
+        p.artisan?.village,
+        p.artisan?.city,
+        p.artisan?.province,
+      ];
+      return fields.some((field) => (field || '').toLowerCase().includes(searchQuery));
+    });
+  }, [products, searchQuery]);
 
   const totalSearchMatches =
     filteredExperiences.length + filteredGems.length + filteredProducts.length;
@@ -178,7 +200,7 @@ export default function HomeScreen() {
     <SafeAreaView
       edges={['top']}
       style={[styles.safeArea, { backgroundColor: themeColors.background }]}>
-      <Header showProfile={false} />
+      <Header />
       
       <ScrollView
         ref={scrollRef}
@@ -315,22 +337,23 @@ export default function HomeScreen() {
 
         {/* 3 Main Features Access Hub */}
         <View style={styles.featuresHub}>
-          <Text style={styles.hubTitle}>3 Fitur Utama LokalTrip</Text>
+          <Text style={styles.hubTitle}>Jelajahi LokalTrip</Text>
 
           <View style={styles.featureCardsRow}>
             {/* Feature 1: Booking Experience */}
-            <Pressable
+            <TactilePressable
               onPress={() => router.push('/experiences')}
-              style={({ pressed }) => [
+              scaleTo={0.98}
+              haptic="light"
+              style={[
                 styles.featureCard,
                 {
-                  backgroundColor: darkMode ? Colors.primaryLight : '#FFF5F2',
-                  borderColor: darkMode ? Colors.border : '#FCD8CF',
+                  backgroundColor: Colors.primaryLight,
+                  borderColor: Colors.primaryBorder,
                 },
-                pressed && styles.cardPressed,
               ]}>
               <View style={[styles.featureIconBox, { backgroundColor: Colors.primary }]}>
-                <Ionicons name="calendar" size={20} color="#FFF" />
+                <Ionicons name="calendar" size={20} color={Colors.onPrimary} />
               </View>
               <Text style={styles.featureCardTitle}>Booking Experience</Text>
               <Text style={styles.featureCardDesc}>
@@ -340,23 +363,24 @@ export default function HomeScreen() {
                 <Text style={[styles.featureLink, { color: Colors.primary }]}>
                   Pesan Tur
                 </Text>
-                <Feather name="arrow-right" size={12} color={Colors.primary} />
+                <Feather name="arrow-right" size={14} color={Colors.primary} />
               </View>
-            </Pressable>
+            </TactilePressable>
 
             {/* Feature 2: Hidden Gems Map */}
-            <Pressable
+            <TactilePressable
               onPress={() => router.push('/map')}
-              style={({ pressed }) => [
+              scaleTo={0.98}
+              haptic="light"
+              style={[
                 styles.featureCard,
                 {
-                  backgroundColor: darkMode ? Colors.secondaryLight : '#F0F9F4',
-                  borderColor: darkMode ? Colors.border : '#CDEBD7',
+                  backgroundColor: Colors.secondaryLight,
+                  borderColor: Colors.secondaryBorder,
                 },
-                pressed && styles.cardPressed,
               ]}>
               <View style={[styles.featureIconBox, { backgroundColor: Colors.secondary }]}>
-                <Ionicons name="map" size={20} color="#FFF" />
+                <Ionicons name="map" size={20} color={Colors.onSecondary} />
               </View>
               <Text style={styles.featureCardTitle}>Hidden Gems Map</Text>
               <Text style={styles.featureCardDesc}>
@@ -366,35 +390,36 @@ export default function HomeScreen() {
                 <Text style={[styles.featureLink, { color: Colors.secondary }]}>
                   Buka Peta
                 </Text>
-                <Feather name="arrow-right" size={12} color={Colors.secondary} />
+                <Feather name="arrow-right" size={14} color={Colors.secondary} />
               </View>
-            </Pressable>
+            </TactilePressable>
 
             {/* Feature 3: Artisan Store */}
-            <Pressable
+            <TactilePressable
               onPress={() => router.push('/store')}
-              style={({ pressed }) => [
+              scaleTo={0.98}
+              haptic="light"
+              style={[
                 styles.featureCard,
                 {
-                  backgroundColor: darkMode ? Colors.accentLight : '#FEF9EE',
-                  borderColor: darkMode ? Colors.border : '#FCE7BD',
+                  backgroundColor: Colors.accentLight,
+                  borderColor: Colors.accentBorder,
                 },
-                pressed && styles.cardPressed,
               ]}>
               <View style={[styles.featureIconBox, { backgroundColor: Colors.accent }]}>
-                <Feather name="shopping-bag" size={20} color="#FFF" />
+                <Feather name="shopping-bag" size={20} color={Colors.onAccent} />
               </View>
               <Text style={styles.featureCardTitle}>Artisan Store</Text>
               <Text style={styles.featureCardDesc}>
                 Marketplace kerajinan & cerita maestro pengrajin
               </Text>
               <View style={styles.featureBadgeRow}>
-                <Text style={[styles.featureLink, { color: darkMode ? Colors.accent : '#B45309' }]}>
+                <Text style={[styles.featureLink, { color: Colors.accentText }]}>
                   Belanja Karya
                 </Text>
-                <Feather name="arrow-right" size={12} color={darkMode ? Colors.accent : '#B45309'} />
+                <Feather name="arrow-right" size={14} color={Colors.accentText} />
               </View>
-            </Pressable>
+            </TactilePressable>
           </View>
         </View>
 
@@ -414,9 +439,12 @@ export default function HomeScreen() {
                 Pengalaman otentik didampingi pemandu berlisensi
               </Text>
             </View>
-            <Pressable onPress={() => router.push('/experiences')}>
+            <TactilePressable
+              onPress={() => router.push('/experiences')}
+              haptic="selection"
+              hitSlop={TouchTarget.hitSlopMedium}>
               <Text style={styles.seeAllText}>Lihat Semua</Text>
-            </Pressable>
+            </TactilePressable>
           </View>
 
           {isLoading && experiences.length === 0 ? (
@@ -437,19 +465,24 @@ export default function HomeScreen() {
               />
             )
           ) : (
-            <ScrollView
+            <FlatList
+              data={filteredExperiences}
+              keyExtractor={(item) => item.id}
               horizontal
               showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.horizontalList}>
-              {filteredExperiences.map((exp) => (
+              contentContainerStyle={styles.horizontalList}
+              initialNumToRender={3}
+              maxToRenderPerBatch={3}
+              windowSize={3}
+              removeClippedSubviews={Platform.OS === 'android'}
+              renderItem={({ item }) => (
                 <ExperienceCard
-                  key={exp.id}
-                  experience={exp}
+                  experience={item}
                   horizontal={true}
-                  onBookPress={(item) => setSelectedExpForBooking(item)}
+                  onBookPress={setSelectedExpForBooking}
                 />
-              ))}
-            </ScrollView>
+              )}
+            />
           )}
         </View>
 
@@ -462,9 +495,12 @@ export default function HomeScreen() {
                 Spot magis nusantara dengan review komunitas
               </Text>
             </View>
-            <Pressable onPress={() => router.push('/map')}>
+            <TactilePressable
+              onPress={() => router.push('/map')}
+              haptic="selection"
+              hitSlop={TouchTarget.hitSlopMedium}>
               <Text style={styles.seeAllText}>Buka Peta</Text>
-            </Pressable>
+            </TactilePressable>
           </View>
 
           {isLoading && gems.length === 0 ? (
@@ -485,14 +521,18 @@ export default function HomeScreen() {
               />
             )
           ) : (
-            <ScrollView
+            <FlatList
+              data={homePreviewGems}
+              keyExtractor={(item) => item.id}
               horizontal
               showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.horizontalList}>
-              {filteredGems.map((gem) => (
-                <GemCard key={gem.id} gem={gem} horizontal={true} />
-              ))}
-            </ScrollView>
+              contentContainerStyle={styles.horizontalList}
+              initialNumToRender={3}
+              maxToRenderPerBatch={3}
+              windowSize={3}
+              removeClippedSubviews={Platform.OS === 'android'}
+              renderItem={({ item }) => <GemCard gem={item} horizontal={true} />}
+            />
           )}
         </View>
 
@@ -505,9 +545,12 @@ export default function HomeScreen() {
                 Kerajinan otentik langsung dari desa budaya
               </Text>
             </View>
-            <Pressable onPress={() => router.push('/store')}>
+            <TactilePressable
+              onPress={() => router.push('/store')}
+              haptic="selection"
+              hitSlop={TouchTarget.hitSlopMedium}>
               <Text style={styles.seeAllText}>Ke Store</Text>
-            </Pressable>
+            </TactilePressable>
           </View>
 
           {isLoading && products.length === 0 ? (
@@ -528,14 +571,18 @@ export default function HomeScreen() {
               />
             )
           ) : (
-            <ScrollView
+            <FlatList
+              data={filteredProducts}
+              keyExtractor={(item) => item.id}
               horizontal
               showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.horizontalList}>
-              {filteredProducts.map((product) => (
-                <ProductCard key={product.id} product={product} horizontal={true} />
-              ))}
-            </ScrollView>
+              contentContainerStyle={styles.horizontalList}
+              initialNumToRender={3}
+              maxToRenderPerBatch={3}
+              windowSize={3}
+              removeClippedSubviews={Platform.OS === 'android'}
+              renderItem={({ item }) => <ProductCard product={item} horizontal={true} />}
+            />
           )}
         </View>
 
@@ -632,152 +679,152 @@ const createStyles = (Colors: ThemePalette, darkMode: boolean) => StyleSheet.cre
     borderRadius: 6,
   },
   userSyncStatusText: {
-    fontSize: 10,
-    fontWeight: '700',
+    fontSize: Typography.sizes.xs,
+    fontWeight: Typography.weights.bold,
     color: Colors.secondary,
   },
   userSyncMeta: {
-    fontSize: 11,
+    fontSize: Typography.sizes.xs,
     color: Colors.textSecondary,
-    marginTop: 2,
+    marginTop: Spacing.xxs,
   },
   heroCard: {
-    marginHorizontal: 20,
+    marginHorizontal: Spacing.screenGutter,
     backgroundColor: darkMode ? '#14392C' : Colors.secondary,
-    borderRadius: 20,
-    padding: 20,
+    borderRadius: BorderRadius.xl,
+    padding: Spacing.ml,
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 16,
+    marginBottom: Spacing.md,
     overflow: 'hidden',
     position: 'relative',
   },
   heroTextContent: {
     flex: 1,
-    paddingRight: 10,
+    paddingRight: Spacing.ms,
     zIndex: 2,
   },
   heroBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    backgroundColor: 'rgba(255, 255, 255, 0.15)',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 8,
+    gap: Spacing.xs,
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.xs,
+    borderRadius: BorderRadius.sm,
     alignSelf: 'flex-start',
-    marginBottom: 8,
+    marginBottom: Spacing.sm,
   },
   heroBadgeText: {
-    color: '#FFF',
-    fontSize: 10,
-    fontWeight: '700',
+    color: Colors.onOverlay,
+    fontSize: Typography.sizes.xs,
+    fontWeight: Typography.weights.bold,
   },
   heroTitle: {
-    fontSize: 22,
-    fontWeight: '800',
-    color: '#FFF',
-    lineHeight: 28,
-    marginBottom: 6,
+    fontSize: Typography.sizes.xl,
+    fontWeight: Typography.weights.extraBold,
+    color: Colors.onOverlay,
+    lineHeight: Typography.lineHeights.xl,
+    letterSpacing: Typography.letterSpacing.tight,
+    marginBottom: Spacing.sm,
   },
   heroSubtitle: {
-    fontSize: 12,
-    color: 'rgba(255, 255, 255, 0.82)',
-    lineHeight: 17,
+    fontSize: Typography.sizes.xs,
+    color: 'rgba(255, 255, 255, 0.88)',
+    lineHeight: Typography.lineHeights.sm,
   },
   heroImage: {
-    width: 95,
-    height: 110,
-    borderRadius: 14,
-    opacity: 0.9,
+    width: 96,
+    height: 112,
+    borderRadius: BorderRadius.md,
+    opacity: 0.92,
   },
   statsScrollContent: {
-    paddingHorizontal: 20,
-    paddingBottom: 22,
+    paddingHorizontal: Spacing.screenGutter,
+    paddingBottom: Spacing.lg,
   },
   featuresHub: {
-    paddingHorizontal: 20,
-    marginBottom: 28,
+    paddingHorizontal: Spacing.screenGutter,
+    marginBottom: Spacing.sectionGap,
   },
   hubTitle: {
-    fontSize: 17,
-    fontWeight: '800',
+    fontSize: Typography.sizes.md,
+    lineHeight: Typography.lineHeights.md,
+    fontWeight: Typography.weights.extraBold,
     color: Colors.text,
-    marginBottom: 14,
+    marginBottom: Spacing.ms,
   },
   featureCardsRow: {
-    gap: 12,
+    gap: Spacing.ms,
   },
   featureCard: {
-    borderRadius: 16,
-    padding: 16,
+    borderRadius: BorderRadius.lg,
+    padding: Spacing.cardPadding,
     borderWidth: 1,
-    shadowColor: '#000',
+    shadowColor: Colors.shadowColor,
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.03,
+    shadowOpacity: 0.04,
     shadowRadius: 6,
     elevation: 1,
   },
-  cardPressed: {
-    opacity: 0.85,
-    transform: [{ scale: 0.98 }],
-  },
   featureIconBox: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
+    width: TouchTarget.min,
+    height: TouchTarget.min,
+    borderRadius: BorderRadius.md,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 10,
+    marginBottom: Spacing.ms,
   },
   featureCardTitle: {
-    fontSize: 15,
-    fontWeight: '700',
+    fontSize: Typography.sizes.base,
+    fontWeight: Typography.weights.bold,
     color: Colors.text,
-    marginBottom: 4,
+    marginBottom: Spacing.xs,
   },
   featureCardDesc: {
-    fontSize: 12,
+    fontSize: Typography.sizes.xs,
     color: Colors.textSecondary,
-    lineHeight: 16,
-    marginBottom: 8,
+    lineHeight: Typography.lineHeights.xs,
+    marginBottom: Spacing.sm,
   },
   featureBadgeRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: Spacing.xs,
   },
   featureLink: {
-    fontSize: 12,
-    fontWeight: '700',
+    fontSize: Typography.sizes.xs,
+    fontWeight: Typography.weights.bold,
   },
   sectionContainer: {
-    marginBottom: 28,
+    marginBottom: Spacing.sectionGap,
   },
   sectionHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    marginBottom: 14,
+    paddingHorizontal: Spacing.screenGutter,
+    marginBottom: Spacing.ms,
   },
   sectionTitle: {
-    fontSize: 18,
-    fontWeight: '800',
+    fontSize: Typography.sizes.lg,
+    lineHeight: Typography.lineHeights.lg,
+    fontWeight: Typography.weights.extraBold,
     color: Colors.text,
+    letterSpacing: Typography.letterSpacing.snug,
   },
   sectionSubtitle: {
-    fontSize: 12,
+    fontSize: Typography.sizes.xs,
     color: Colors.textSecondary,
-    marginTop: 3,
+    marginTop: Spacing.xxs,
   },
   seeAllText: {
-    fontSize: 12,
-    fontWeight: '700',
+    fontSize: Typography.sizes.sm,
+    fontWeight: Typography.weights.bold,
     color: Colors.primary,
   },
   horizontalList: {
-    paddingHorizontal: 20,
+    paddingHorizontal: Spacing.screenGutter,
   },
   impactCard: {
     marginHorizontal: 20,

@@ -28,6 +28,8 @@ google-services.json
 GoogleService-Info.plist
 *-firebase-adminsdk-*.json
 *service-account*.json
+Lokaltrip_api_key.txt
+*_api_key*.txt
 *.jks
 *.keystore
 *.p8

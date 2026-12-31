@@ -57,7 +57,17 @@ export function formatGeocodedAddress(geo: Location.LocationGeocodedAddress): st
  *   (update setiap pindah >= 15 meter atau tiap 5 detik) dan otomatis unsubscribe saat unmount.
  * - Reverse geocoding di-throttle (hanya dipanggil ulang bila berpindah >= 150 m atau saat refresh manual).
  */
-export function useLokaltripLocation(): UseLokaltripLocationReturn {
+export interface UseLokaltripLocationOptions {
+  /** Whether tracking is currently enabled (e.g. tied to screen focus). Defaults to true. */
+  enabled?: boolean;
+  /** Whether to maintain a continuous watchPositionAsync subscription. Defaults to true. */
+  watch?: boolean;
+}
+
+export function useLokaltripLocation(
+  options: UseLokaltripLocationOptions = {}
+): UseLokaltripLocationReturn {
+  const { enabled = true, watch = true } = options;
   const [location, setLocation] = useState<LokaltripCoordinates | null>(null);
   const [accuracy, setAccuracy] = useState<number | null>(null);
   const [address, setAddress] = useState<string | null>(null);
@@ -168,9 +178,14 @@ export function useLokaltripLocation(): UseLokaltripLocationReturn {
         // Jika fix awal timeout, watchPositionAsync tetap akan mengirimkan update
       }
 
-      // 5. Hentikan watcher sebelumnya bila ada lalu mulai Live GPS Tracking
+      // 5. Hentikan watcher sebelumnya bila ada lalu mulai Live GPS Tracking hanya jika watch aktif
       subscriptionRef.current?.remove();
       subscriptionRef.current = null;
+
+      if (!watch) {
+        setIsTracking(false);
+        return;
+      }
 
       const sub = await Location.watchPositionAsync(
         {
@@ -201,10 +216,19 @@ export function useLokaltripLocation(): UseLokaltripLocationReturn {
         setLoading(false);
       }
     }
-  }, [applyPosition]);
+  }, [applyPosition, watch]);
 
   useEffect(() => {
     mountedRef.current = true;
+    if (!enabled) {
+      subscriptionRef.current?.remove();
+      subscriptionRef.current = null;
+      setIsTracking(false);
+      return () => {
+        mountedRef.current = false;
+      };
+    }
+
     void startLiveTracking();
 
     return () => {
@@ -213,7 +237,7 @@ export function useLokaltripLocation(): UseLokaltripLocationReturn {
       subscriptionRef.current?.remove();
       subscriptionRef.current = null;
     };
-  }, [startLiveTracking]);
+  }, [startLiveTracking, enabled]);
 
   /**
    * Fungsi refresh manual saat pengguna menekan tombol "Ambil Lokasi".
@@ -244,7 +268,7 @@ export function useLokaltripLocation(): UseLokaltripLocationReturn {
       if (request !== latestRequest.current || !mountedRef.current) return;
       applyPosition(position, true);
 
-      if (!subscriptionRef.current) {
+      if (watch && enabled && !subscriptionRef.current) {
         const sub = await Location.watchPositionAsync(
           {
             accuracy: Location.Accuracy.Balanced,
@@ -269,7 +293,7 @@ export function useLokaltripLocation(): UseLokaltripLocationReturn {
         setLoading(false);
       }
     }
-  }, [applyPosition]);
+  }, [applyPosition, watch, enabled]);
 
   return {
     location,

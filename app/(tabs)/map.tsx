@@ -1,5 +1,7 @@
-import React, { useState, useRef, useMemo, useCallback } from 'react';
+import React, { useState, useRef, useMemo, useCallback, useEffect } from 'react';
 import {
+  ActivityIndicator,
+  Platform,
   View,
   Text,
   StyleSheet,
@@ -13,14 +15,13 @@ import {
   Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useScrollToTop } from 'expo-router';
+import { useFocusEffect, useScrollToTop } from 'expo-router';
 import { Ionicons, Feather } from '@expo/vector-icons';
 import { useAppTheme, ThemePalette } from '@/src/hooks/useAppTheme';
 import { useApp } from '@/src/context/AppContext';
 import { useTabBarBottomOffset } from '@/src/components/navigation/CustomTabBar';
 import { Header } from '@/src/components/common/Header';
 import { SearchBar } from '@/src/components/common/SearchBar';
-import { CategoryPills } from '@/src/components/common/CategoryPills';
 import { InteractiveMap } from '@/src/components/map/InteractiveMap';
 import { LokaltripMapView } from '@/components/LokaltripMapView';
 import { GemCard } from '@/src/components/map/GemCard';
@@ -114,7 +115,32 @@ export default function MapScreen() {
   const { colors: Colors, darkMode } = useAppTheme();
   const styles = useMemo(() => createStyles(Colors, darkMode), [Colors, darkMode]);
   const { gems, addHiddenGem, isLoading, isOnline, refreshApiData } = useApp();
-  const gps = useLokaltripLocation();
+  const [isFocused, setIsFocused] = useState(true);
+  const [isMapReady, setIsMapReady] = useState(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      setIsFocused(true);
+      return () => setIsFocused(false);
+    }, [])
+  );
+
+  // Tunda mount WebView peta 2 frame setelah animasi perpindahan tab dimulai agar transisi tetap mulus
+  useEffect(() => {
+    if (isMapReady) return;
+    let frame2: number | null = null;
+    const frame1 = requestAnimationFrame(() => {
+      frame2 = requestAnimationFrame(() => {
+        setIsMapReady(true);
+      });
+    });
+    return () => {
+      cancelAnimationFrame(frame1);
+      if (frame2 !== null) cancelAnimationFrame(frame2);
+    };
+  }, [isMapReady]);
+
+  const gps = useLokaltripLocation({ enabled: isFocused });
   const tabBarOffset = useTabBarBottomOffset();
   const listRef = useRef<FlatList<HiddenGem> | null>(null);
   useScrollToTop(listRef);
@@ -443,9 +469,10 @@ export default function MapScreen() {
         nestedScrollEnabled={true}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
-        initialNumToRender={5}
-        maxToRenderPerBatch={5}
+        initialNumToRender={4}
+        maxToRenderPerBatch={4}
         windowSize={5}
+        removeClippedSubviews={Platform.OS === 'android'}
         refreshControl={
           <RefreshControl
             refreshing={isLoading}
@@ -556,13 +583,6 @@ export default function MapScreen() {
           filterBadgeCount={activeFiltersCount}
         />
 
-        {/* Category Horizontal Pills */}
-        <CategoryPills
-          categories={categories}
-          activeCategory={selectedCategory}
-          onSelectCategory={setSelectedCategory}
-        />
-
         {/* Quick Activity Filter Strip (Sunrise, Sunset, Camp, Trekking, dll.) */}
         <View style={styles.activityFilterBar}>
           <ScrollView
@@ -670,16 +690,37 @@ export default function MapScreen() {
         {/* Map View Mode */}
         {viewMode === 'map' && (
           <>
-            <InteractiveMap
-              gems={filteredGems}
-              selectedGem={activeGem}
-              onSelectGem={(gem) => setSelectedGemId(gem.id)}
-              userLocation={userMapLocation}
-              nearestGemId={nearestGemId}
-              recommendedGemIds={recommendedGemIds}
-              distanceMap={distanceLabelMap}
-              onRequestUserLocation={gps.refreshLocation}
-            />
+            {isMapReady ? (
+              <InteractiveMap
+                gems={filteredGems}
+                selectedGem={activeGem}
+                onSelectGem={(gem) => setSelectedGemId(gem.id)}
+                userLocation={userMapLocation}
+                nearestGemId={nearestGemId}
+                recommendedGemIds={recommendedGemIds}
+                distanceMap={distanceLabelMap}
+                onRequestUserLocation={gps.refreshLocation}
+              />
+            ) : (
+              <View
+                style={{
+                  height: 300,
+                  marginHorizontal: 20,
+                  marginBottom: 14,
+                  borderRadius: 18,
+                  backgroundColor: Colors.surface,
+                  borderWidth: 1,
+                  borderColor: Colors.border,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 10,
+                }}>
+                <ActivityIndicator size="small" color={Colors.primary} />
+                <Text style={{ fontSize: 12, color: Colors.textSecondary }}>
+                  Menyiapkan peta interaktif...
+                </Text>
+              </View>
+            )}
 
             {/* Highlight Strip: Wisata Terdekat & Spot Rekomendasi */}
             {filteredGems.length > 0 && (
@@ -1289,13 +1330,15 @@ const createStyles = (Colors: ThemePalette, darkMode: boolean) => StyleSheet.cre
     alignItems: 'center',
     gap: 4,
     backgroundColor: Colors.secondaryLight,
-    paddingHorizontal: 10,
+    borderWidth: 1,
+    borderColor: Colors.secondaryBorder,
+    paddingHorizontal: 12,
     paddingVertical: 4,
     borderRadius: 8,
   },
   badgeText: {
     color: Colors.secondary,
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '700',
   },
   spotCountPill: {
@@ -1303,19 +1346,20 @@ const createStyles = (Colors: ThemePalette, darkMode: boolean) => StyleSheet.cre
     alignItems: 'center',
     gap: 4,
     backgroundColor: Colors.oceanLight,
-    paddingHorizontal: 8,
+    paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: darkMode ? '#1E3A5F' : '#DBEAFE',
+    borderColor: Colors.oceanBorder,
   },
   spotCountPillText: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '700',
     color: Colors.ocean,
   },
   pageTitle: {
-    fontSize: 22,
+    fontSize: 24,
+    lineHeight: 32,
     fontWeight: '800',
     color: Colors.text,
     letterSpacing: -0.5,
@@ -1759,14 +1803,16 @@ const createStyles = (Colors: ThemePalette, darkMode: boolean) => StyleSheet.cre
   },
   difficultyCard: {
     paddingHorizontal: 12,
-    paddingVertical: 9,
+    paddingVertical: 10,
+    minHeight: 44,
+    justifyContent: 'center',
     borderRadius: 12,
     backgroundColor: Colors.surfaceSubtle,
     borderWidth: 1,
     borderColor: Colors.border,
   },
   difficultyCardActive: {
-    backgroundColor: '#FEF2F2',
+    backgroundColor: Colors.primaryLight,
     borderColor: Colors.primary,
   },
   difficultyCardTop: {

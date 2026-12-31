@@ -17,6 +17,11 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useLocalSearchParams, router } from 'expo-router';
 import { Ionicons, Feather, MaterialCommunityIcons } from '@expo/vector-icons';
+import {
+  BorderRadius,
+  Spacing,
+  TouchTarget,
+} from '@/src/constants/Theme';
 import { useAppTheme, ThemePalette } from '@/src/hooks/useAppTheme';
 import { useApp } from '@/src/context/AppContext';
 import { useAuth } from '@/src/context/AuthContext';
@@ -27,6 +32,7 @@ import { imagePickerService } from '@/src/services/imagePickerService';
 import { hybridStorageService } from '@/src/services/hybridStorageService';
 import { ImageSourcePickerModal } from '@/src/components/common/ImageSourcePickerModal';
 import { getRemoteImageSource } from '@/src/utils/imageSource';
+import { triggerHaptic } from '@/src/utils/haptics';
 
 export default function GemDetailScreen() {
   const { colors: Colors, darkMode } = useAppTheme();
@@ -60,11 +66,11 @@ export default function GemDetailScreen() {
   const getDifficultyColor = (diff: string) => {
     switch (diff) {
       case 'Mudah':
-        return { bg: '#E8F5EE', text: '#1B4931' };
+        return { bg: Colors.successLight, text: Colors.successText };
       case 'Sedang':
-        return { bg: '#FEF3C7', text: '#B45309' };
+        return { bg: Colors.warningLight, text: Colors.warningText };
       case 'Menantang':
-        return { bg: '#FEE2E2', text: '#B91C1C' };
+        return { bg: Colors.dangerLight, text: Colors.dangerText };
       default:
         return { bg: Colors.surfaceSubtle, text: Colors.text };
     }
@@ -188,9 +194,12 @@ export default function GemDetailScreen() {
                 <Feather name="share-2" size={18} color={Colors.text} />
               </Pressable>
               <Pressable
-                onPress={() => toggleBookmarkGem(gem.id)}
+                onPress={() => {
+                  triggerHaptic('selection');
+                  toggleBookmarkGem(gem.id);
+                }}
                 style={styles.iconCircle}
-                hitSlop={8}>
+                hitSlop={TouchTarget.hitSlopSmall}>
                 <Ionicons
                   name={isBookmarked ? 'bookmark' : 'bookmark-outline'}
                   size={20}
@@ -699,34 +708,34 @@ const createStyles = (Colors: ThemePalette, darkMode: boolean) => StyleSheet.cre
     alignItems: 'center',
   },
   iconCircle: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: TouchTarget.min,
+    height: TouchTarget.min,
+    borderRadius: BorderRadius.full,
     backgroundColor: darkMode ? 'rgba(15, 23, 42, 0.86)' : 'rgba(255, 255, 255, 0.92)',
     alignItems: 'center',
     justifyContent: 'center',
-    shadowColor: '#000',
+    shadowColor: Colors.shadowColor,
     shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
+    shadowOpacity: 0.12,
     shadowRadius: 4,
     elevation: 2,
   },
   rightActions: {
     flexDirection: 'row',
-    gap: 10,
+    gap: Spacing.ms,
   },
   badgeRow: {
     position: 'absolute',
-    bottom: 16,
-    left: 20,
+    bottom: Spacing.md,
+    left: Spacing.screenGutter,
     flexDirection: 'row',
-    gap: 8,
+    gap: Spacing.sm,
   },
   categoryChip: {
-    backgroundColor: 'rgba(30, 41, 59, 0.85)',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 8,
+    backgroundColor: Colors.overlayDark,
+    paddingHorizontal: Spacing.ms,
+    paddingVertical: Spacing.sm,
+    borderRadius: BorderRadius.sm,
   },
   categoryChipText: {
     color: '#FFF',

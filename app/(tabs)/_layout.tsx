@@ -13,6 +13,8 @@ export default function TabLayout() {
       screenOptions={{
         headerShown: false,
         tabBarHideOnKeyboard: true,
+        lazy: true,
+        freezeOnBlur: true,
       }}>
       <Tabs.Screen
         name="index"

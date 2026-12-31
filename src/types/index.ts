@@ -174,6 +174,38 @@ export interface Booking {
   createdAt: string;
   selectedCrafts?: BookingCraftItem[];
   costBreakdown?: BookingCostBreakdown;
+  paymentOrderId?: string;
+}
+
+export type PaymentOrderStatus =
+  | 'pending'
+  | 'paid'
+  | 'challenge'
+  | 'failed'
+  | 'expired'
+  | 'cancelled';
+
+export interface PaymentOrderItem {
+  name: string;
+  quantity: number;
+  price: number;
+}
+
+export interface PaymentOrder {
+  orderId: string;
+  paymentType: 'cart' | 'booking';
+  title: string;
+  subtitle?: string;
+  grossAmount: number;
+  status: PaymentOrderStatus;
+  token: string;
+  redirectUrl: string;
+  environment: 'sandbox' | 'production';
+  paymentMethod?: string | null;
+  referenceId?: string | null;
+  itemsSummary: PaymentOrderItem[];
+  createdAt: string;
+  paidAt?: string | null;
 }
 export interface User {
   id: string;

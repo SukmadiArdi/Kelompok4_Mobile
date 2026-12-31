@@ -28,6 +28,7 @@ import { GemCard } from '@/src/components/map/GemCard';
 import { StorageManagerView } from '@/src/components/profile/StorageManagerView';
 import { DeviceNotificationView } from '@/src/components/profile/DeviceNotificationView';
 import { ETicketView, getBookingStatusMeta } from '@/src/components/profile/ETicketView';
+import { PaymentOrdersView } from '@/src/components/payment/PaymentOrdersView';
 import { getRemoteImageSource } from '@/src/utils/imageSource';
 import { imagePickerService, ImagePickerResult } from '@/src/services/imagePickerService';
 import { hybridStorageService } from '@/src/services/hybridStorageService';
@@ -40,7 +41,15 @@ import {
 
 export default function ProfileScreen() {
   const systemScheme = useColorScheme();
-  const { bookings, gems, savedGemIds, isOnline, userPreferences } = useApp();
+  const {
+    bookings,
+    paymentOrders,
+    pendingPaymentCount,
+    gems,
+    savedGemIds,
+    isOnline,
+    userPreferences,
+  } = useApp();
   const { user, session, isAuthenticated, isLoading: isAuthLoading, logout, loginDemo, updateProfile } = useAuth();
   const darkMode = isDarkTheme(userPreferences.theme, systemScheme);
   const themeColors = useMemo(
@@ -52,10 +61,23 @@ export default function ProfileScreen() {
   const tabBarOffset = useTabBarBottomOffset();
   const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   useScrollToTop(scrollRef);
-  const { ticketId } = useLocalSearchParams<{ ticketId?: string }>();
+  const { ticketId, tab } = useLocalSearchParams<{ ticketId?: string; tab?: string }>();
   const ticket = bookings.find((booking) => booking.id === ticketId);
 
-  const [activeTab, setActiveTab] = useState<'bookings' | 'saved' | 'storage' | 'cloud' | 'notifications'>('bookings');
+  const [activeTab, setActiveTab] = useState<
+    'bookings' | 'payments' | 'saved' | 'storage' | 'cloud' | 'notifications'
+  >(() => (tab === 'payments' ? 'payments' : 'bookings'));
+  const [handledRouteParam, setHandledRouteParam] = useState<string | undefined>(() =>
+    tab === 'payments' ? 'payments' : ticketId ? `ticket:${ticketId}` : undefined
+  );
+
+  const incomingRouteParam =
+    tab === 'payments' ? 'payments' : ticketId ? `ticket:${ticketId}` : undefined;
+
+  if (incomingRouteParam && incomingRouteParam !== handledRouteParam) {
+    setHandledRouteParam(incomingRouteParam);
+    setActiveTab(tab === 'payments' ? 'payments' : 'bookings');
+  }
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [editName, setEditName] = useState('');
   const [editPhone, setEditPhone] = useState('');
@@ -292,7 +314,7 @@ export default function ProfileScreen() {
     <SafeAreaView
       edges={['top']}
       style={[styles.safeArea, { backgroundColor: themeColors.background }]}>
-      <Header title="Profil Saya" showBack={false} showProfile={false} />
+      <Header title="Profil Saya" showBack={false} />
 
       <ScrollView
         ref={scrollRef}
@@ -422,6 +444,22 @@ export default function ProfileScreen() {
                 <Text style={[styles.statVal, { color: themeColors.text }]}>{savedGemIds.length}</Text>
                 <Text style={[styles.statLbl, { color: themeColors.textSecondary }]}>Gems Disimpan</Text>
               </View>
+              <View style={[styles.statDivider, { backgroundColor: themeColors.border }]} />
+              <TouchableOpacity
+                style={styles.statCol}
+                onPress={() => setActiveTab('payments')}
+                activeOpacity={0.75}>
+                <Text
+                  style={[
+                    styles.statVal,
+                    { color: pendingPaymentCount > 0 ? themeColors.primary : themeColors.text },
+                  ]}>
+                  {pendingPaymentCount}
+                </Text>
+                <Text style={[styles.statLbl, { color: themeColors.textSecondary }]}>
+                  Belum Dibayar
+                </Text>
+              </TouchableOpacity>
               {showCoursework && (
                 <>
                   <View style={[styles.statDivider, { backgroundColor: themeColors.border }]} />
@@ -480,12 +518,112 @@ export default function ProfileScreen() {
           </View>
         )}
 
+        {/* Pending Payment Alert Banner */}
+        {pendingPaymentCount > 0 && activeTab !== 'payments' && (
+          <TouchableOpacity
+            onPress={() => setActiveTab('payments')}
+            activeOpacity={0.82}
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 10,
+              marginHorizontal: 20,
+              marginBottom: 14,
+              paddingHorizontal: 14,
+              paddingVertical: 12,
+              borderRadius: 14,
+              backgroundColor: themeColors.warningLight,
+              borderWidth: 1,
+              borderColor: themeColors.warningBorder,
+            }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
+              <Ionicons name="time" size={20} color={themeColors.warningText} />
+              <View style={{ flex: 1 }}>
+                <Text
+                  style={{
+                    fontSize: 13,
+                    fontWeight: '800',
+                    color: themeColors.warningText,
+                  }}>
+                  {pendingPaymentCount} Pesanan Menunggu Pembayaran
+                </Text>
+                <Text
+                  style={{
+                    fontSize: 12,
+                    color: themeColors.warningText,
+                    marginTop: 2,
+                  }}>
+                  Ketuk di sini untuk melanjutkan bayar via Midtrans.
+                </Text>
+              </View>
+            </View>
+            <Feather name="chevron-right" size={18} color={themeColors.warningText} />
+          </TouchableOpacity>
+        )}
+
         {/* Horizontal Scrollable Responsive Tab Switcher */}
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.tabScrollContent}
           style={styles.tabScrollView}>
+          <TouchableOpacity
+            onPress={() => setActiveTab('payments')}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: activeTab === 'payments' }}
+            style={[
+              styles.tabPill,
+              {
+                backgroundColor: darkMode ? themeColors.surfaceSubtle : '#F1F5F9',
+                borderColor: darkMode ? themeColors.border : '#E2E8F0',
+              },
+              activeTab === 'payments' && [
+                styles.tabPillActive,
+                {
+                  backgroundColor: themeColors.surface,
+                  borderColor: themeColors.primary,
+                },
+              ],
+            ]}
+            activeOpacity={0.78}>
+            <Ionicons
+              name={activeTab === 'payments' ? 'card' : 'card-outline'}
+              size={15}
+              color={activeTab === 'payments' ? themeColors.primary : themeColors.textSecondary}
+            />
+            <Text
+              style={[
+                styles.tabPillText,
+                { color: themeColors.textSecondary },
+                activeTab === 'payments' && { color: themeColors.primary, fontWeight: '700' },
+              ]}>
+              Pembayaran
+            </Text>
+            <View
+              style={[
+                styles.tabCountBadge,
+                {
+                  backgroundColor:
+                    pendingPaymentCount > 0
+                      ? themeColors.primary
+                      : darkMode
+                        ? themeColors.border
+                        : '#E2E8F0',
+                },
+                activeTab === 'payments' && { backgroundColor: themeColors.primary },
+              ]}>
+              <Text
+                style={[
+                  styles.tabCountText,
+                  { color: pendingPaymentCount > 0 ? themeColors.onPrimary : themeColors.textSecondary },
+                  activeTab === 'payments' && styles.tabCountTextActive,
+                ]}>
+                {pendingPaymentCount > 0 ? pendingPaymentCount : paymentOrders.length}
+              </Text>
+            </View>
+          </TouchableOpacity>
+
           <TouchableOpacity
             onPress={() => setActiveTab('bookings')}
             accessibilityRole="tab"
@@ -696,6 +834,9 @@ export default function ProfileScreen() {
             </>
           )}
         </ScrollView>
+
+        {/* Tab 0: Pembayaran & Menunggu Dibayar (Midtrans) */}
+        {activeTab === 'payments' && <PaymentOrdersView />}
 
         {/* Tab 1: Bookings */}
         {activeTab === 'bookings' && (

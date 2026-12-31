@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import React, { useState, useMemo } from 'react';
 import {
+  ActivityIndicator,
   Modal,
   View,
   Text,
@@ -16,6 +17,15 @@ import { BookingCraftItem, Experience } from '../../types';
 import { useAppTheme, ThemePalette } from '../../hooks/useAppTheme';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
+import { MidtransPaymentModal } from '../payment/MidtransPaymentModal';
+import {
+  MidtransLineItem,
+  MidtransSnapSession,
+  MidtransStatusResult,
+  createMidtransTransaction,
+  formatMidtransPaymentMethod,
+  formatMidtransStatusLabel,
+} from '../../services/midtransService';
 import {
   triggerLocalNotification,
   scheduleDelayedNotification,
@@ -26,6 +36,7 @@ import {
   calculateBookingCostBreakdown,
 } from '../../utils/destinationCraftCatalog';
 import { getRemoteImageSource } from '../../utils/imageSource';
+import { triggerHaptic } from '../../utils/haptics';
 
 interface BookingModalProps {
   visible: boolean;
@@ -62,7 +73,14 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 }) => {
   const { colors: Colors, darkMode } = useAppTheme();
   const styles = useMemo(() => createStyles(Colors, darkMode), [Colors, darkMode]);
-  const { createBooking, products, isOnline, isStorageLoaded } = useApp();
+  const {
+    createBooking,
+    products,
+    isOnline,
+    isStorageLoaded,
+    addPaymentOrder,
+    updatePaymentOrderStatus,
+  } = useApp();
   const { user, isAuthenticated } = useAuth();
 
   const dates = useMemo(() => generateUpcomingDates(5), []);
@@ -72,6 +90,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const [craftQuantities, setCraftQuantities] = useState<Record<string, number>>({});
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
+  const [paymentSession, setPaymentSession] = useState<MidtransSnapSession | null>(null);
+  const [completedPayment, setCompletedPayment] = useState<MidtransStatusResult | null>(null);
   const [isSuccess, setIsSuccess] = useState<boolean>(false);
   const [confirmedBookingId, setConfirmedBookingId] = useState<string>('');
   const [reminderNotifId, setReminderNotifId] = useState<string | null>(null);
@@ -118,6 +138,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
 
   const currentSlot = selectedSlot || experience.availableSlots[0];
   const totalPrice = costBreakdown.grandTotalEstimate;
+  const onlinePayableAmount =
+    costBreakdown.experienceSubtotal + costBreakdown.craftsSubtotal;
 
   const formatPrice = (price: number) => {
     return new Intl.NumberFormat('id-ID', {
@@ -131,12 +153,92 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     if (!isOnline) {
       Alert.alert(
         'Perangkat Offline',
-        'Koneksi internet diperlukan untuk memproses booking pengalaman. Silakan hubungkan kembali internet Anda.'
+        'Koneksi internet diperlukan untuk memproses pembayaran booking Midtrans. Silakan hubungkan kembali internet Anda.'
       );
       return;
     }
 
     if (isSaving) return;
+    setIsSaving(true);
+    setSaveError('');
+    try {
+      const items: MidtransLineItem[] = [
+        {
+          id: experience.id,
+          name: experience.title,
+          price: Math.round(experience.price),
+          quantity: guestsCount,
+          category: experience.category,
+        },
+        ...selectedCrafts.map((craft) => ({
+          id: craft.id,
+          name: craft.name,
+          price: Math.round(craft.price),
+          quantity: craft.quantity,
+          category: craft.category,
+        })),
+      ];
+
+      const session = await createMidtransTransaction({
+        paymentType: 'booking',
+        grossAmount: onlinePayableAmount,
+        items,
+        customer: {
+          name: user?.name || 'Penjelajah LokalTrip',
+          email: user?.email || 'guest@lokaltrip.id',
+          phone: user?.phone || '081234567890',
+        },
+        metadata: {
+          experienceId: experience.id,
+          experienceTitle: experience.title,
+          date: selectedDate,
+          timeSlot: currentSlot,
+          guestsCount,
+        },
+      });
+
+      // Simpan langsung ke daftar "Belum Dibayar" agar user bisa melanjutkan bayar dari Profil -> Pembayaran
+      addPaymentOrder({
+        orderId: session.orderId,
+        paymentType: 'booking',
+        title: experience.title,
+        subtitle: `${selectedDate} • ${currentSlot} • ${guestsCount} Peserta`,
+        grossAmount: session.grossAmount,
+        status: 'pending',
+        token: session.token,
+        redirectUrl: session.redirectUrl,
+        environment: session.environment,
+        paymentMethod: null,
+        itemsSummary: [
+          {
+            name: experience.title,
+            quantity: guestsCount,
+            price: experience.price,
+          },
+          ...selectedCrafts.map((c) => ({
+            name: c.name,
+            quantity: c.quantity,
+            price: c.price,
+          })),
+        ],
+        createdAt: new Date().toISOString(),
+      });
+
+      setPaymentSession(session);
+    } catch (error) {
+      triggerHaptic('warning');
+      setSaveError(
+        error instanceof Error
+          ? error.message
+          : 'Gagal memulai sesi pembayaran Midtrans.'
+      );
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handlePaymentComplete = async (result: MidtransStatusResult) => {
+    setPaymentSession(null);
     setIsSaving(true);
     setSaveError('');
     try {
@@ -148,8 +250,17 @@ export const BookingModal: React.FC<BookingModalProps> = ({
         {
           selectedCrafts,
           costBreakdown,
+          status: result.status === 'paid' ? 'Dikonfirmasi' : 'Menunggu',
+          paymentOrderId: result.orderId,
         }
       );
+      updatePaymentOrderStatus(result.orderId, {
+        status: result.status,
+        paymentMethod: result.paymentMethod,
+        paidAt: result.paidAt,
+        referenceId: booking.id,
+      });
+      setCompletedPayment(result);
       setConfirmedBookingId(booking.id);
       setIsSuccess(true);
 
@@ -157,11 +268,14 @@ export const BookingModal: React.FC<BookingModalProps> = ({
         totalSelectedCraftQty > 0
           ? ` + ${totalSelectedCraftQty} kerajinan lokal`
           : '';
+      const methodLabel = formatMidtransPaymentMethod(result.paymentMethod);
 
-      // 1. Notifikasi lokal instan saat transaksi booking berhasil
+      // 1. Notifikasi lokal instan saat transaksi booking berhasil dibayar
       triggerLocalNotification(
-        'E-Tiket Booking Diterbitkan! 🎟️',
-        `Jadwal ${experience.title} (${selectedDate} • ${currentSlot})${craftSummaryText}. Estimasi total: ${formatPrice(costBreakdown.grandTotalEstimate)}.`,
+        result.status === 'paid'
+          ? 'E-Tiket Booking Diterbitkan! 🎟️'
+          : 'Booking Dibuat (Menunggu Pembayaran) 🎟️',
+        `${experience.title} (${selectedDate} • ${currentSlot})${craftSummaryText}. Midtrans ${methodLabel}: ${formatPrice(onlinePayableAmount)}.`,
         {
           screen: `/(tabs)/profile?ticketId=${booking.id}`,
           type: 'experience',
@@ -197,6 +311,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   const handleClose = () => {
     if (isSaving) return;
     setSaveError('');
+    setPaymentSession(null);
+    setCompletedPayment(null);
     setIsSuccess(false);
     setReminderNotifId(null);
     setCraftQuantities({});
@@ -215,15 +331,22 @@ export const BookingModal: React.FC<BookingModalProps> = ({
   };
 
   const handleFinish = () => {
+    const isPending = completedPayment?.status === 'pending';
+    const bookingId = confirmedBookingId;
     handleClose();
-    router.navigate({ pathname: '/(tabs)/profile', params: { ticketId: confirmedBookingId } });
+    if (isPending) {
+      router.navigate({ pathname: '/(tabs)/profile', params: { tab: 'payments' } });
+    } else {
+      router.navigate({ pathname: '/(tabs)/profile', params: { ticketId: bookingId } });
+    }
   };
 
   return (
+    <>
     <Modal
       animationType="slide"
       transparent={true}
-      visible={visible}
+      visible={visible && !paymentSession}
       onRequestClose={handleClose}>
       <View style={styles.backdrop}>
         <View style={styles.sheetContainer}>
@@ -260,9 +383,37 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                   <Text style={styles.receiptLabel}>Kode Booking</Text>
                   <Text style={styles.receiptVal}>{confirmedBookingId}</Text>
                 </View>
+                {completedPayment?.orderId && (
+                  <View style={styles.receiptRow}>
+                    <Text style={styles.receiptLabel}>Order ID Midtrans</Text>
+                    <Text style={styles.receiptVal}>{completedPayment.orderId}</Text>
+                  </View>
+                )}
+                {completedPayment && (
+                  <>
+                    <View style={styles.receiptRow}>
+                      <Text style={styles.receiptLabel}>Status Midtrans</Text>
+                      <Text style={styles.receiptVal}>
+                        {formatMidtransStatusLabel(completedPayment.status)}
+                      </Text>
+                    </View>
+                    <View style={styles.receiptRow}>
+                      <Text style={styles.receiptLabel}>Metode Bayar</Text>
+                      <Text style={styles.receiptVal}>
+                        {formatMidtransPaymentMethod(completedPayment.paymentMethod)}
+                      </Text>
+                    </View>
+                  </>
+                )}
                 <View style={styles.receiptRow}>
                   <Text style={styles.receiptLabel}>Jadwal</Text>
                   <Text style={styles.receiptVal}>{selectedDate} • {currentSlot}</Text>
+                </View>
+                <View style={styles.receiptRow}>
+                  <Text style={styles.receiptLabel}>Dibayar Online (Midtrans)</Text>
+                  <Text style={[styles.receiptVal, { color: Colors.secondary }]}>
+                    {formatPrice(onlinePayableAmount)}
+                  </Text>
                 </View>
                 <View style={styles.receiptRow}>
                   <Text style={styles.receiptLabel}>Biaya Wisata ({guestsCount} org)</Text>
@@ -319,7 +470,11 @@ export const BookingModal: React.FC<BookingModalProps> = ({
               )}
 
               <Pressable onPress={handleFinish} style={styles.confirmBtn}>
-                <Text style={styles.confirmBtnText}>Lihat E-Tiket di Profil</Text>
+                <Text style={styles.confirmBtnText}>
+                  {completedPayment?.status === 'pending'
+                    ? 'Lanjutkan Bayar di Menu Pembayaran'
+                    : 'Lihat E-Tiket di Profil'}
+                </Text>
               </Pressable>
             </ScrollView>
           ) : (
@@ -621,36 +776,51 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 )}
               </View>
               {/* Footer Summary & Action */}
-              {saveError ? <Text accessibilityRole="alert">{saveError}</Text> : null}
+              {saveError ? (
+                <Text
+                  accessibilityRole="alert"
+                  style={{ color: Colors.danger, fontSize: 12, marginBottom: 8 }}>
+                  {saveError}
+                </Text>
+              ) : null}
               <View style={styles.footerSummary}>
                 <View style={{ flex: 1, paddingRight: 10 }}>
-                  <Text style={styles.summaryLabel}>Total Estimasi Keseluruhan</Text>
-                  <Text style={styles.summaryVal}>{formatPrice(totalPrice)}</Text>
+                  <Text style={styles.summaryLabel}>Bayar Online via Midtrans</Text>
+                  <Text style={styles.summaryVal}>{formatPrice(onlinePayableAmount)}</Text>
                   <Text style={styles.summaryBreakdown} numberOfLines={2}>
-                    Wisata + Perjalanan ({formatPrice(costBreakdown.tripEstimatedCost)})
-                    {costBreakdown.craftsSubtotal > 0
-                      ? ` + Kerajinan (${formatPrice(costBreakdown.craftsSubtotal)})`
-                      : ''}
+                    Paket + Kerajinan • Total estimasi dgn transport: {formatPrice(totalPrice)}
                   </Text>
                 </View>
 
                 <Pressable
                   disabled={isSaving || !isStorageLoaded}
-                  onPress={handleConfirm}
+                  onPress={() => {
+                    void handleConfirm();
+                  }}
                   style={({ pressed }) => [
                     styles.confirmBtn,
-                    !isOnline && styles.confirmBtnDisabled,
+                    (!isOnline || isSaving) && styles.confirmBtnDisabled,
                     pressed && styles.btnPressed,
                   ]}>
-                  <Ionicons
-                    name={isOnline ? 'calendar-outline' : 'cloud-offline-outline'}
-                    size={16}
-                    color="#FFF"
-                  />
+                  {isSaving ? (
+                    <ActivityIndicator size="small" color={Colors.onPrimary} />
+                  ) : (
+                    <Ionicons
+                      name={isOnline ? 'card-outline' : 'cloud-offline-outline'}
+                      size={16}
+                      color={Colors.onPrimary}
+                    />
+                  )}
                   <Text style={styles.confirmBtnText}>
-                    {isSaving ? 'Menyimpan...' : isOnline ? 'Konfirmasi' : 'Offline - Butuh Koneksi Internet'}
+                    {isSaving
+                      ? 'Menyiapkan...'
+                      : isOnline
+                        ? 'Bayar Midtrans'
+                        : 'Offline - Butuh Koneksi Internet'}
                   </Text>
-                  {isOnline && <Feather name="arrow-right" size={16} color="#FFF" />}
+                  {isOnline && !isSaving && (
+                    <Feather name="arrow-right" size={16} color={Colors.onPrimary} />
+                  )}
                 </Pressable>
               </View>
             </ScrollView>
@@ -658,6 +828,18 @@ export const BookingModal: React.FC<BookingModalProps> = ({
         </View>
       </View>
     </Modal>
+
+      {/* Midtrans Snap Payment Modal (sibling modal to prevent iOS nested-Modal issues) */}
+      <MidtransPaymentModal
+        visible={!!paymentSession}
+        session={paymentSession}
+        title="Pembayaran Booking Wisata"
+        onPaymentComplete={(result) => {
+          void handlePaymentComplete(result);
+        }}
+        onClose={() => setPaymentSession(null)}
+      />
+    </>
   );
 };
 

@@ -1,5 +1,7 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
+  FlatList,
+  Platform,
   View,
   Text,
   StyleSheet,
@@ -10,11 +12,11 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useScrollToTop } from 'expo-router';
 import { Feather, Ionicons } from '@expo/vector-icons';
+import { BorderRadius, Spacing, Typography } from '@/src/constants/Theme';
 import { useAppTheme, ThemePalette } from '@/src/hooks/useAppTheme';
 import { useApp } from '@/src/context/AppContext';
 import { Header } from '@/src/components/common/Header';
 import { SearchBar } from '@/src/components/common/SearchBar';
-import { CategoryPills } from '@/src/components/common/CategoryPills';
 import {
   CatalogFilterModal,
   type FilterPillOption,
@@ -114,8 +116,8 @@ export default function ExperiencesScreen() {
 
   const [bookingExperience, setBookingExperience] = useState<Experience | null>(null);
   const tabBarOffset = useTabBarBottomOffset();
-  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
-  useScrollToTop(scrollRef);
+  const listRef = useRef<FlatList<Experience> | null>(null);
+  useScrollToTop(listRef);
 
   const filtered = useMemo(() => {
     const matched = filterExperiences(experiences, selectedCategory, priceRange, search);
@@ -161,13 +163,35 @@ export default function ExperiencesScreen() {
   const activePriceLabel = PRICE_OPTIONS.find((opt) => opt.value === priceRange)?.label;
   const activeSortLabel = SORT_OPTIONS.find((opt) => opt.value === sortBy)?.label;
 
+  const isBlockingState =
+    (isLoading && (!experiences || experiences.length === 0)) ||
+    (!!apiError && (!experiences || experiences.length === 0)) ||
+    !experiences ||
+    experiences.length === 0;
+
+  const listData = isBlockingState ? [] : filtered;
+
+  const renderExperienceItem = useCallback(
+    ({ item }: { item: Experience }) => (
+      <ExperienceCard experience={item} onBookPress={setBookingExperience} />
+    ),
+    []
+  );
+
   return (
     <SafeAreaView edges={['top']} style={styles.safeArea}>
       <Header />
 
-      <ScrollView
-        ref={scrollRef}
+      <FlatList
+        ref={listRef}
+        data={listData}
+        keyExtractor={(item) => item.id}
+        renderItem={renderExperienceItem}
         showsVerticalScrollIndicator={false}
+        initialNumToRender={4}
+        maxToRenderPerBatch={4}
+        windowSize={5}
+        removeClippedSubviews={Platform.OS === 'android'}
         refreshControl={
           <RefreshControl
             refreshing={isLoading}
@@ -179,116 +203,105 @@ export default function ExperiencesScreen() {
         contentContainerStyle={[
           styles.scrollContent,
           { paddingBottom: tabBarOffset + 24 },
-        ]}>
-        {/* Title Header */}
-        <View style={styles.titleSection}>
-          <View style={styles.badge}>
-            <Ionicons name="sparkles" size={12} color={Colors.primary} />
-            <Text style={styles.badgeText}>Fitur 1: Pemandu Lokal Terverifikasi</Text>
-          </View>
-          <Text style={styles.pageTitle}>Booking Experience</Text>
-          <Text style={styles.pageSubtitle}>
-            Ikuti lokakarya seni adiluhung dan tur tradisi langsung bersama pemandu
-            lokal berlisensi.
-          </Text>
-        </View>
+        ]}
+        ListHeaderComponent={
+          <>
+            {/* Title Header */}
+            <View style={styles.titleSection}>
+              <View style={styles.badge}>
+                <Ionicons name="sparkles" size={12} color={Colors.primary} />
+                <Text style={styles.badgeText}>Pemandu Lokal Terverifikasi</Text>
+              </View>
+              <Text style={styles.pageTitle}>Booking Experience</Text>
+              <Text style={styles.pageSubtitle}>
+                Ikuti lokakarya seni adiluhung dan tur tradisi langsung bersama pemandu
+                lokal berlisensi.
+              </Text>
+            </View>
 
-        {/* Search & Filter */}
-        <SearchBar
-          value={search}
-          onChangeText={setSearch}
-          placeholder="Cari workshop, kota, atau nama pemandu..."
-          onFilterPress={handleOpenFilterModal}
-          filterBadgeCount={activeFiltersCount}
-        />
-
-        {/* Category Pills */}
-        <CategoryPills
-          categories={CATEGORIES}
-          activeCategory={selectedCategory}
-          onSelectCategory={setSelectedCategory}
-        />
-
-        {/* Active Filter Chips Strip */}
-        {activeFiltersCount > 0 && (
-          <View style={styles.activeFiltersBar}>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.activeFiltersScroll}>
-              {selectedCategory !== 'Semua' && (
-                <Pressable
-                  onPress={() => setSelectedCategory('Semua')}
-                  style={styles.activeFilterChip}>
-                  <Text style={styles.activeFilterChipText}>{selectedCategory}</Text>
-                  <Feather name="x" size={12} color={Colors.primary} />
-                </Pressable>
-              )}
-
-              {priceRange !== 'all' && activePriceLabel && (
-                <Pressable
-                  onPress={() => setPriceRange('all')}
-                  style={styles.activeFilterChip}>
-                  <Text style={styles.activeFilterChipText}>{activePriceLabel}</Text>
-                  <Feather name="x" size={12} color={Colors.primary} />
-                </Pressable>
-              )}
-
-              {sortBy !== 'popular' && activeSortLabel && (
-                <Pressable
-                  onPress={() => setSortBy('popular')}
-                  style={styles.activeFilterChip}>
-                  <Text style={styles.activeFilterChipText}>{activeSortLabel}</Text>
-                  <Feather name="x" size={12} color={Colors.primary} />
-                </Pressable>
-              )}
-
-              <Pressable onPress={handleResetAll} style={styles.clearAllBtn}>
-                <Text style={styles.clearAllBtnText}>Reset Semua</Text>
-              </Pressable>
-            </ScrollView>
-          </View>
-        )}
-
-        {/* Results Counter */}
-        <View style={styles.resultsInfo}>
-          <Text style={styles.resultsCount}>
-            Menampilkan <Text style={styles.boldText}>{filtered.length}</Text> Pengalaman Budaya
-          </Text>
-        </View>
-
-        {/* State-driven Content Rendering: Loading -> Error -> Empty -> List */}
-        {isLoading && (!experiences || experiences.length === 0) ? (
-          <LoadingView message="Memuat data pengalaman budaya..." />
-        ) : apiError && (!experiences || experiences.length === 0) ? (
-          <ErrorView
-            title="Gagal Mengambil Data"
-            message={apiError}
-            onRetry={refreshApiData}
-          />
-        ) : !experiences || experiences.length === 0 ? (
-          <EmptyView
-            title="Belum Ada Pengalaman Budaya"
-            subtitle="Katalog tur dan lokakarya budaya belum tersedia dari server."
-            onRefresh={refreshApiData}
-          />
-        ) : filtered.length === 0 ? (
-          <EmptyView
-            icon="search-outline"
-            title="Tidak Ada Pengalaman Ditemukan"
-            subtitle="Coba gunakan kata kunci pencarian lain atau atur ulang filter."
-            onRefresh={handleResetAll}
-          />
-        ) : (
-          filtered.map((exp) => (
-            <ExperienceCard
-              key={exp.id}
-              experience={exp}
-              onBookPress={(item) => setBookingExperience(item)}
+            {/* Search & Filter */}
+            <SearchBar
+              value={search}
+              onChangeText={setSearch}
+              placeholder="Cari workshop, kota, atau nama pemandu..."
+              onFilterPress={handleOpenFilterModal}
+              filterBadgeCount={activeFiltersCount}
             />
-          ))
-        )}
-      </ScrollView>
+
+            {/* Active Filter Chips Strip */}
+            {activeFiltersCount > 0 && (
+              <View style={styles.activeFiltersBar}>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.activeFiltersScroll}>
+                  {selectedCategory !== 'Semua' && (
+                    <Pressable
+                      onPress={() => setSelectedCategory('Semua')}
+                      style={styles.activeFilterChip}>
+                      <Text style={styles.activeFilterChipText}>{selectedCategory}</Text>
+                      <Feather name="x" size={12} color={Colors.primary} />
+                    </Pressable>
+                  )}
+
+                  {priceRange !== 'all' && activePriceLabel && (
+                    <Pressable
+                      onPress={() => setPriceRange('all')}
+                      style={styles.activeFilterChip}>
+                      <Text style={styles.activeFilterChipText}>{activePriceLabel}</Text>
+                      <Feather name="x" size={12} color={Colors.primary} />
+                    </Pressable>
+                  )}
+
+                  {sortBy !== 'popular' && activeSortLabel && (
+                    <Pressable
+                      onPress={() => setSortBy('popular')}
+                      style={styles.activeFilterChip}>
+                      <Text style={styles.activeFilterChipText}>{activeSortLabel}</Text>
+                      <Feather name="x" size={12} color={Colors.primary} />
+                    </Pressable>
+                  )}
+
+                  <Pressable onPress={handleResetAll} style={styles.clearAllBtn}>
+                    <Text style={styles.clearAllBtnText}>Reset Semua</Text>
+                  </Pressable>
+                </ScrollView>
+              </View>
+            )}
+
+            {/* Results Counter */}
+            <View style={styles.resultsInfo}>
+              <Text style={styles.resultsCount}>
+                Menampilkan <Text style={styles.boldText}>{filtered.length}</Text> Pengalaman Budaya
+              </Text>
+            </View>
+          </>
+        }
+        ListEmptyComponent={
+          isLoading && (!experiences || experiences.length === 0) ? (
+            <LoadingView message="Memuat data pengalaman budaya..." />
+          ) : apiError && (!experiences || experiences.length === 0) ? (
+            <ErrorView
+              title="Gagal Mengambil Data"
+              message={apiError}
+              onRetry={refreshApiData}
+            />
+          ) : !experiences || experiences.length === 0 ? (
+            <EmptyView
+              title="Belum Ada Pengalaman Budaya"
+              subtitle="Katalog tur dan lokakarya budaya belum tersedia dari server."
+              onRefresh={refreshApiData}
+            />
+          ) : (
+            <EmptyView
+              icon="search-outline"
+              title="Tidak Ada Pengalaman Ditemukan"
+              subtitle="Coba gunakan kata kunci pencarian lain atau atur ulang filter."
+              onRefresh={handleResetAll}
+            />
+          )
+        }
+      />
 
       {/* Filter & Sort Modal */}
       <CatalogFilterModal
@@ -334,81 +347,87 @@ const createStyles = (Colors: ThemePalette) => StyleSheet.create({
     paddingBottom: 30,
   },
   titleSection: {
-    paddingHorizontal: 20,
-    marginBottom: 16,
+    paddingHorizontal: Spacing.screenGutter,
+    paddingTop: Spacing.xs,
+    marginBottom: Spacing.md,
   },
   badge: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: Spacing.xs,
     backgroundColor: Colors.primaryLight,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: Colors.primaryBorder,
+    paddingHorizontal: Spacing.ms,
+    paddingVertical: Spacing.xs,
+    borderRadius: BorderRadius.sm,
     alignSelf: 'flex-start',
-    marginBottom: 8,
+    marginBottom: Spacing.sm,
   },
   badgeText: {
     color: Colors.primary,
-    fontSize: 11,
-    fontWeight: '700',
+    fontSize: Typography.sizes.xs,
+    fontWeight: Typography.weights.bold,
   },
   pageTitle: {
-    fontSize: 22,
-    fontWeight: '800',
+    fontSize: Typography.sizes.xl,
+    lineHeight: Typography.lineHeights.xl,
+    fontWeight: Typography.weights.extraBold,
     color: Colors.text,
-    letterSpacing: -0.5,
+    letterSpacing: Typography.letterSpacing.tight,
   },
   pageSubtitle: {
-    fontSize: 13,
+    fontSize: Typography.sizes.sm,
     color: Colors.textSecondary,
-    marginTop: 4,
-    lineHeight: 18,
+    marginTop: Spacing.xs,
+    lineHeight: Typography.lineHeights.sm,
   },
   activeFiltersBar: {
-    marginBottom: 10,
+    marginBottom: Spacing.ms,
   },
   activeFiltersScroll: {
-    paddingHorizontal: 20,
-    gap: 8,
+    paddingHorizontal: Spacing.screenGutter,
+    gap: Spacing.sm,
     alignItems: 'center',
   },
   activeFilterChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
+    gap: Spacing.xs,
     backgroundColor: Colors.primaryLight,
-    paddingHorizontal: 11,
-    paddingVertical: 6,
-    borderRadius: 16,
+    minHeight: 36,
+    paddingHorizontal: Spacing.ms,
+    paddingVertical: Spacing.xs,
+    borderRadius: BorderRadius.full,
     borderWidth: 1,
-    borderColor: '#FED7D0',
+    borderColor: Colors.primaryBorder,
   },
   activeFilterChipText: {
-    fontSize: 11.5,
-    fontWeight: '600',
+    fontSize: Typography.sizes.xs,
+    fontWeight: Typography.weights.semiBold,
     color: Colors.primary,
   },
   clearAllBtn: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    minHeight: 36,
+    justifyContent: 'center',
+    paddingHorizontal: Spacing.sm,
   },
   clearAllBtnText: {
-    fontSize: 11.5,
-    fontWeight: '700',
+    fontSize: Typography.sizes.xs,
+    fontWeight: Typography.weights.bold,
     color: Colors.textSecondary,
     textDecorationLine: 'underline',
   },
   resultsInfo: {
-    paddingHorizontal: 20,
-    marginBottom: 12,
+    paddingHorizontal: Spacing.screenGutter,
+    marginBottom: Spacing.ms,
   },
   resultsCount: {
-    fontSize: 12,
+    fontSize: Typography.sizes.xs,
     color: Colors.textSecondary,
   },
   boldText: {
-    fontWeight: '700',
+    fontWeight: Typography.weights.bold,
     color: Colors.text,
   },
 });

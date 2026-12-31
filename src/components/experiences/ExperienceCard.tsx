@@ -1,10 +1,12 @@
 import React, { useMemo } from 'react';
-import { View, Text, StyleSheet, Image, Pressable } from 'react-native';
+import { View, Text, StyleSheet, Image } from 'react-native';
 import { Feather, Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { Experience } from '../../types';
+import { BorderRadius, Spacing, TouchTarget, Typography } from '../../constants/Theme';
 import { useAppTheme, ThemePalette } from '../../hooks/useAppTheme';
 import { RatingStars } from '../common/RatingStars';
+import { TactilePressable } from '../common/TactilePressable';
 import { getRemoteImageSource } from '../../utils/imageSource';
 
 interface ExperienceCardProps {
@@ -52,12 +54,11 @@ const ExperienceCardComponent: React.FC<ExperienceCardProps> = ({
 
   if (horizontal) {
     return (
-      <Pressable
+      <TactilePressable
         onPress={handleCardPress}
-        style={({ pressed }) => [
-          styles.horizontalCard,
-          pressed && styles.cardPressed,
-        ]}>
+        scaleTo={0.98}
+        haptic="light"
+        style={styles.horizontalCard}>
         <View style={styles.horizontalImageContainer}>
           <Image
             source={getRemoteImageSource(displayImage)}
@@ -88,7 +89,7 @@ const ExperienceCardComponent: React.FC<ExperienceCardProps> = ({
                 {guideName}
               </Text>
               {experience.guide.verified && (
-                <MaterialCommunityIcons name="check-decagram" size={13} color={Colors.ocean} />
+                <MaterialCommunityIcons name="check-decagram" size={14} color={Colors.ocean} />
               )}
             </View>
           )}
@@ -100,14 +101,16 @@ const ExperienceCardComponent: React.FC<ExperienceCardProps> = ({
             </Text>
           </View>
         </View>
-      </Pressable>
+      </TactilePressable>
     );
   }
 
   return (
-    <Pressable
+    <TactilePressable
       onPress={handleCardPress}
-      style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}>
+      scaleTo={0.985}
+      haptic="light"
+      style={styles.card}>
       <View style={styles.imageContainer}>
         <Image
           source={getRemoteImageSource(displayImage)}
@@ -118,7 +121,7 @@ const ExperienceCardComponent: React.FC<ExperienceCardProps> = ({
           <Text style={styles.categoryBadgeText}>{expCategory}</Text>
         </View>
         <View style={styles.durationBadge}>
-          <Feather name="clock" size={11} color="#FFF" />
+          <Feather name="clock" size={12} color={Colors.onOverlay} />
           <Text style={styles.durationBadgeText}>{expDuration}</Text>
         </View>
       </View>
@@ -126,7 +129,7 @@ const ExperienceCardComponent: React.FC<ExperienceCardProps> = ({
       <View style={styles.content}>
         <View style={styles.metaRow}>
           <View style={styles.locationRow}>
-            <Ionicons name="location-sharp" size={13} color={Colors.primary} />
+            <Ionicons name="location-sharp" size={14} color={Colors.primary} />
             <Text style={styles.locationText} numberOfLines={1}>
               {expLocation}
             </Text>
@@ -166,7 +169,7 @@ const ExperienceCardComponent: React.FC<ExperienceCardProps> = ({
             </Text>
           </View>
 
-          <Pressable
+          <TactilePressable
             onPress={(e) => {
               e.stopPropagation();
               if (onBookPress) {
@@ -175,41 +178,36 @@ const ExperienceCardComponent: React.FC<ExperienceCardProps> = ({
                 handleCardPress();
               }
             }}
-            style={({ pressed }) => [
-              styles.bookBtn,
-              pressed && styles.bookBtnPressed,
-            ]}>
+            scaleTo={0.95}
+            haptic="medium"
+            style={styles.bookBtn}>
             <Text style={styles.bookBtnText}>Booking</Text>
-            <Feather name="arrow-right" size={14} color="#FFF" />
-          </Pressable>
+            <Feather name="arrow-right" size={15} color={Colors.onPrimary} />
+          </TactilePressable>
         </View>
       </View>
-    </Pressable>
+    </TactilePressable>
   );
 };
 
 const createStyles = (Colors: ThemePalette) => StyleSheet.create({
   card: {
     backgroundColor: Colors.surface,
-    borderRadius: 18,
-    marginBottom: 18,
+    borderRadius: BorderRadius.xl,
+    marginBottom: Spacing.md,
     overflow: 'hidden',
     borderWidth: 1,
     borderColor: Colors.border,
-    shadowColor: '#000',
+    shadowColor: Colors.shadowColor,
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.05,
+    shadowOpacity: 0.06,
     shadowRadius: 10,
     elevation: 2,
-    marginHorizontal: 20,
-  },
-  cardPressed: {
-    opacity: 0.95,
-    transform: [{ scale: 0.99 }],
+    marginHorizontal: Spacing.screenGutter,
   },
   imageContainer: {
     width: '100%',
-    height: 190,
+    height: 192,
     position: 'relative',
     backgroundColor: Colors.surfaceSubtle,
   },
@@ -220,78 +218,80 @@ const createStyles = (Colors: ThemePalette) => StyleSheet.create({
   },
   categoryBadge: {
     position: 'absolute',
-    top: 12,
-    left: 12,
-    backgroundColor: 'rgba(30, 41, 59, 0.85)',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 8,
+    top: Spacing.ms,
+    left: Spacing.ms,
+    backgroundColor: Colors.overlayDark,
+    paddingHorizontal: Spacing.ms,
+    paddingVertical: Spacing.xs,
+    borderRadius: BorderRadius.sm,
   },
   categoryBadgeText: {
-    color: '#FFF',
-    fontSize: 11,
-    fontWeight: '700',
+    color: Colors.onOverlay,
+    fontSize: Typography.sizes.xs,
+    fontWeight: Typography.weights.bold,
   },
   durationBadge: {
     position: 'absolute',
-    bottom: 12,
-    right: 12,
-    backgroundColor: 'rgba(0, 0, 0, 0.65)',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
+    bottom: Spacing.ms,
+    right: Spacing.ms,
+    backgroundColor: Colors.overlayMedium,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: Spacing.xs,
+    borderRadius: BorderRadius.sm,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: Spacing.xs,
   },
   durationBadgeText: {
-    color: '#FFF',
-    fontSize: 11,
-    fontWeight: '600',
+    color: Colors.onOverlay,
+    fontSize: Typography.sizes.xs,
+    fontWeight: Typography.weights.semiBold,
   },
   content: {
-    padding: 16,
+    padding: Spacing.cardPadding,
   },
   metaRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 8,
-    marginBottom: 8,
+    gap: Spacing.sm,
+    marginBottom: Spacing.sm,
   },
   locationRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: Spacing.xs,
     flex: 1,
     minWidth: 0,
   },
   locationText: {
-    fontSize: 12,
+    fontSize: Typography.sizes.xs,
+    lineHeight: Typography.lineHeights.xs,
     color: Colors.textSecondary,
-    fontWeight: '500',
+    fontWeight: Typography.weights.medium,
     flex: 1,
   },
   title: {
-    fontSize: 16,
-    fontWeight: '700',
+    fontSize: Typography.sizes.md,
+    fontWeight: Typography.weights.bold,
     color: Colors.text,
-    lineHeight: 22,
-    marginBottom: 12,
+    lineHeight: Typography.lineHeights.md,
+    letterSpacing: Typography.letterSpacing.snug,
+    marginBottom: Spacing.ms,
   },
   guideBox: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: Colors.surfaceSubtle,
-    padding: 8,
-    borderRadius: 12,
-    marginBottom: 14,
-    gap: 8,
+    padding: Spacing.sm,
+    borderRadius: BorderRadius.md,
+    marginBottom: Spacing.md,
+    gap: Spacing.sm,
   },
   guideAvatar: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: 36,
+    height: 36,
+    borderRadius: BorderRadius.full,
   },
   guideInfo: {
     flex: 1,
@@ -299,77 +299,75 @@ const createStyles = (Colors: ThemePalette) => StyleSheet.create({
   guideNameRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: Spacing.xs,
   },
   guideName: {
-    fontSize: 12,
-    fontWeight: '700',
+    fontSize: Typography.sizes.sm,
+    fontWeight: Typography.weights.bold,
     color: Colors.text,
     flexShrink: 1,
   },
   guideBadge: {
-    fontSize: 11,
+    fontSize: Typography.sizes.xs,
     color: Colors.textSecondary,
-    marginTop: 1,
+    marginTop: Spacing.xxs,
   },
   footerRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingTop: 12,
+    paddingTop: Spacing.ms,
     borderTopWidth: 1,
     borderTopColor: Colors.borderLight,
   },
   priceLabel: {
-    fontSize: 11,
+    fontSize: Typography.sizes.xs,
     color: Colors.textSecondary,
   },
   priceValue: {
-    fontSize: 16,
-    fontWeight: '800',
+    fontSize: Typography.sizes.md,
+    fontWeight: Typography.weights.extraBold,
     color: Colors.primary,
   },
   pricePer: {
-    fontSize: 11,
-    fontWeight: '400',
+    fontSize: Typography.sizes.xs,
+    fontWeight: Typography.weights.regular,
     color: Colors.textSecondary,
   },
   bookBtn: {
     backgroundColor: Colors.primary,
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 9,
-    borderRadius: 12,
-    gap: 6,
-  },
-  bookBtnPressed: {
-    opacity: 0.85,
+    justifyContent: 'center',
+    minHeight: TouchTarget.min,
+    paddingHorizontal: Spacing.md,
+    borderRadius: BorderRadius.md,
+    gap: Spacing.sm,
   },
   bookBtnText: {
-    color: '#FFF',
-    fontSize: 13,
-    fontWeight: '700',
+    color: Colors.onPrimary,
+    fontSize: Typography.sizes.sm,
+    fontWeight: Typography.weights.bold,
   },
 
   // Horizontal Card Variant (for Home carousel)
   horizontalCard: {
-    width: 260,
+    width: 264,
     backgroundColor: Colors.surface,
-    borderRadius: 16,
+    borderRadius: BorderRadius.lg,
     overflow: 'hidden',
     borderWidth: 1,
     borderColor: Colors.border,
-    marginRight: 14,
-    shadowColor: '#000',
+    marginRight: Spacing.ms,
+    shadowColor: Colors.shadowColor,
     shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.04,
+    shadowOpacity: 0.05,
     shadowRadius: 8,
     elevation: 2,
   },
   horizontalImageContainer: {
     width: '100%',
-    height: 140,
+    height: 144,
     position: 'relative',
     overflow: 'hidden',
     backgroundColor: Colors.surfaceSubtle,
@@ -380,43 +378,43 @@ const createStyles = (Colors: ThemePalette) => StyleSheet.create({
     resizeMode: 'cover',
   },
   horizontalContent: {
-    padding: 12,
+    padding: Spacing.ms,
   },
   horizontalTitle: {
-    fontSize: 14,
-    fontWeight: '700',
+    fontSize: Typography.sizes.base,
+    fontWeight: Typography.weights.bold,
     color: Colors.text,
-    lineHeight: 19,
-    marginVertical: 6,
+    lineHeight: Typography.lineHeights.base,
+    marginVertical: Spacing.sm,
   },
   guideMiniRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    marginBottom: 8,
+    gap: Spacing.sm,
+    marginBottom: Spacing.sm,
   },
   guideMiniAvatar: {
-    width: 20,
-    height: 20,
-    borderRadius: 10,
+    width: 22,
+    height: 22,
+    borderRadius: BorderRadius.full,
   },
   guideMiniName: {
-    fontSize: 11,
+    fontSize: Typography.sizes.xs,
     color: Colors.textSecondary,
-    fontWeight: '500',
+    fontWeight: Typography.weights.medium,
     flex: 1,
   },
   horizontalFooter: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingTop: 8,
+    paddingTop: Spacing.sm,
     borderTopWidth: 1,
     borderTopColor: Colors.borderLight,
   },
   priceHighlight: {
-    fontSize: 13,
-    fontWeight: '800',
+    fontSize: Typography.sizes.sm,
+    fontWeight: Typography.weights.extraBold,
     color: Colors.primary,
   },
 });

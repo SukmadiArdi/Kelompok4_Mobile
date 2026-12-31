@@ -1,12 +1,20 @@
 import React from 'react';
-import { View, Text, StyleSheet, Pressable, Platform, Image } from 'react-native';
+import { View, Text, StyleSheet, Platform } from 'react-native';
 import { Ionicons, Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useColorScheme } from '@/components/useColorScheme';
-import { Colors, getThemeColors, isDarkTheme } from '../../constants/Theme';
+import {
+  BorderRadius,
+  Colors,
+  Spacing,
+  TouchTarget,
+  Typography,
+  getThemeColors,
+  isDarkTheme,
+} from '../../constants/Theme';
 import { useApp } from '../../context/AppContext';
-import { useAuth } from '../../context/AuthContext';
 import { BrandLogo } from './BrandLogo';
+import { TactilePressable } from './TactilePressable';
 
 interface HeaderProps {
   title?: string;
@@ -14,29 +22,27 @@ interface HeaderProps {
   showBack?: boolean;
   showCart?: boolean;
   showNotification?: boolean;
-  showProfile?: boolean;
   rightAction?: React.ReactNode;
 }
 
-export const Header: React.FC<HeaderProps> = ({
+const HeaderComponent: React.FC<HeaderProps> = ({
   title,
   subtitle,
   showBack = false,
   showCart = true,
   showNotification = true,
-  showProfile = true,
   rightAction,
 }) => {
   const systemScheme = useColorScheme();
   const { cartCount, userPreferences } = useApp();
-  const { user, isAuthenticated } = useAuth();
   const themeColors = getThemeColors(userPreferences.theme, systemScheme);
   const darkMode = isDarkTheme(userPreferences.theme, systemScheme);
 
   const actionButtonSurface = [
     {
       backgroundColor: themeColors.surface,
-      borderColor: darkMode ? themeColors.border : 'rgba(15, 23, 42, 0.08)',
+      borderColor: darkMode ? themeColors.border : themeColors.border,
+      shadowColor: themeColors.shadowColor,
       shadowOpacity: darkMode ? 0.25 : 0.06,
     },
   ];
@@ -47,32 +53,32 @@ export const Header: React.FC<HeaderProps> = ({
         styles.headerContainer,
         {
           backgroundColor: themeColors.background,
-          borderBottomColor: darkMode ? themeColors.border : 'rgba(15, 23, 42, 0.06)',
+          borderBottomColor: themeColors.borderLight,
         },
       ]}>
       <View style={styles.leftRow}>
         {showBack ? (
-          <Pressable
+          <TactilePressable
             onPress={() => router.back()}
+            haptic="light"
+            scaleTo={0.93}
             accessibilityRole="button"
             accessibilityLabel="Kembali"
-            style={({ pressed }) => [
-              styles.iconButton,
-              actionButtonSurface,
-              pressed && styles.buttonPressed,
-            ]}
-            hitSlop={8}>
+            style={[styles.iconButton, actionButtonSurface]}
+            hitSlop={TouchTarget.hitSlopSmall}>
             <Feather name="arrow-left" size={20} color={themeColors.text} />
-          </Pressable>
+          </TactilePressable>
         ) : (
-          <Pressable
+          <TactilePressable
             onPress={() => router.push('/modal')}
+            haptic="light"
+            scaleTo={0.97}
             accessibilityRole="button"
             accessibilityLabel="Tentang LokalTrip"
-            style={({ pressed }) => [styles.brandBox, pressed && styles.buttonPressed]}>
+            style={styles.brandBox}>
             <BrandLogo
-              size={38}
-              borderRadius={12}
+              size={40}
+              borderRadius={BorderRadius.md}
               style={{ borderWidth: 1, borderColor: themeColors.border }}
             />
             <View style={styles.brandTextCol}>
@@ -80,7 +86,7 @@ export const Header: React.FC<HeaderProps> = ({
                 Lokal<Text style={[styles.brandHighlight, { color: themeColors.primary }]}>Trip</Text>
               </Text>
               <View style={styles.locationPill}>
-                <Ionicons name="location-sharp" size={11} color={themeColors.primary} />
+                <Ionicons name="location-sharp" size={12} color={themeColors.primary} />
                 <Text
                   style={[styles.locationText, { color: themeColors.textSecondary }]}
                   numberOfLines={1}>
@@ -88,7 +94,7 @@ export const Header: React.FC<HeaderProps> = ({
                 </Text>
               </View>
             </View>
-          </Pressable>
+          </TactilePressable>
         )}
 
         {title && showBack && (
@@ -109,15 +115,14 @@ export const Header: React.FC<HeaderProps> = ({
         {rightAction}
 
         {showNotification && (
-          <Pressable
+          <TactilePressable
             onPress={() => router.push('/notifications')}
+            haptic="light"
+            scaleTo={0.93}
+            hitSlop={TouchTarget.hitSlopSmall}
             accessibilityRole="button"
             accessibilityLabel="Pusat Notifikasi"
-            style={({ pressed }) => [
-              styles.actionButton,
-              actionButtonSurface,
-              pressed && styles.buttonPressed,
-            ]}>
+            style={[styles.actionButton, actionButtonSurface]}>
             <Ionicons name="notifications-outline" size={20} color={themeColors.text} />
             <View
               style={[
@@ -128,19 +133,18 @@ export const Header: React.FC<HeaderProps> = ({
                 },
               ]}
             />
-          </Pressable>
+          </TactilePressable>
         )}
 
         {showCart && (
-          <Pressable
+          <TactilePressable
             onPress={() => router.push('/cart')}
+            haptic="light"
+            scaleTo={0.93}
+            hitSlop={TouchTarget.hitSlopSmall}
             accessibilityRole="button"
             accessibilityLabel="Keranjang belanja"
-            style={({ pressed }) => [
-              styles.actionButton,
-              actionButtonSurface,
-              pressed && styles.buttonPressed,
-            ]}>
+            style={[styles.actionButton, actionButtonSurface]}>
             <Feather name="shopping-bag" size={19} color={themeColors.text} />
             {cartCount > 0 && (
               <View
@@ -151,39 +155,12 @@ export const Header: React.FC<HeaderProps> = ({
                     borderColor: themeColors.surface,
                   },
                 ]}>
-                <Text style={styles.cartBadgeText}>
+                <Text style={[styles.cartBadgeText, { color: themeColors.onPrimary }]}>
                   {cartCount > 9 ? '9+' : cartCount}
                 </Text>
               </View>
             )}
-          </Pressable>
-        )}
-        {showProfile && !showBack && (
-          <Pressable
-            onPress={() => {
-              if (isAuthenticated) {
-                router.push('/(tabs)/profile');
-              } else {
-                router.push('/auth/login' as any);
-              }
-            }}
-            accessibilityRole="button"
-            accessibilityLabel={isAuthenticated ? 'Buka profil' : 'Masuk ke akun'}
-            style={({ pressed }) => [
-              styles.profileButton,
-              actionButtonSurface,
-              pressed && styles.buttonPressed,
-            ]}>
-            {isAuthenticated && user?.avatar ? (
-              <Image source={{ uri: user.avatar }} style={styles.profileAvatarImg} />
-            ) : (
-              <Feather
-                name={isAuthenticated ? 'user-check' : 'user'}
-                size={18}
-                color={isAuthenticated ? themeColors.secondary : themeColors.textSecondary}
-              />
-            )}
-          </Pressable>
+          </TactilePressable>
         )}
       </View>
     </View>
@@ -195,9 +172,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 18,
-    paddingTop: Platform.OS === 'ios' ? 10 : 12,
-    paddingBottom: 12,
+    paddingHorizontal: Spacing.screenGutter,
+    paddingTop: Platform.OS === 'ios' ? Spacing.sm : Spacing.ms,
+    paddingBottom: Spacing.ms,
     backgroundColor: Colors.background,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: Colors.border,
@@ -206,28 +183,28 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     flex: 1,
-    paddingRight: 10,
+    paddingRight: Spacing.ms,
   },
   rightRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: Spacing.sm,
   },
   brandBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: Spacing.ms,
     flexShrink: 1,
   },
   brandTextCol: {
     flexShrink: 1,
   },
   brandName: {
-    fontSize: 19,
-    fontWeight: '800',
+    fontSize: Typography.sizes.lg,
+    fontWeight: Typography.weights.extraBold,
     color: Colors.text,
-    letterSpacing: -0.4,
-    lineHeight: 22,
+    letterSpacing: Typography.letterSpacing.tight,
+    lineHeight: 24,
   },
   brandHighlight: {
     color: Colors.primary,
@@ -235,104 +212,84 @@ const styles = StyleSheet.create({
   locationPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 3,
-    marginTop: 1,
+    gap: Spacing.xs,
+    marginTop: Spacing.xxs,
   },
   locationText: {
-    fontSize: 11,
+    fontSize: Typography.sizes.xs,
+    lineHeight: Typography.lineHeights.xs,
     color: Colors.textSecondary,
-    fontWeight: '500',
+    fontWeight: Typography.weights.medium,
     flexShrink: 1,
   },
   iconButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 14,
+    width: TouchTarget.min,
+    height: TouchTarget.min,
+    borderRadius: BorderRadius.md,
     backgroundColor: Colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
-    marginRight: 12,
+    marginRight: Spacing.ms,
     borderWidth: 1,
     borderColor: Colors.border,
-    shadowColor: '#0F172A',
+    shadowColor: Colors.shadowColor,
     shadowOffset: { width: 0, height: 2 },
     shadowRadius: 6,
     elevation: 2,
   },
   actionButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 14,
+    width: TouchTarget.min,
+    height: TouchTarget.min,
+    borderRadius: BorderRadius.md,
     backgroundColor: Colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
     borderColor: Colors.border,
     position: 'relative',
-    shadowColor: '#0F172A',
+    shadowColor: Colors.shadowColor,
     shadowOffset: { width: 0, height: 2 },
     shadowRadius: 6,
     elevation: 2,
-  },
-  buttonPressed: {
-    opacity: 0.78,
-    transform: [{ scale: 0.95 }],
   },
   cartBadge: {
     position: 'absolute',
     top: -4,
     right: -4,
     backgroundColor: Colors.primary,
-    borderRadius: 10,
+    borderRadius: BorderRadius.full,
     minWidth: 18,
     height: 18,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 4,
+    paddingHorizontal: Spacing.xs,
     borderWidth: 2,
     borderColor: Colors.surface,
   },
   cartBadgeText: {
-    color: '#FFF',
-    fontSize: 9.5,
-    fontWeight: '800',
+    color: Colors.onPrimary,
+    fontSize: Typography.sizes.badge,
+    fontWeight: Typography.weights.extraBold,
   },
   titleWrapper: {
     flex: 1,
   },
   titleText: {
-    fontSize: 17,
-    fontWeight: '700',
+    fontSize: Typography.sizes.md,
+    lineHeight: Typography.lineHeights.md,
+    fontWeight: Typography.weights.bold,
     color: Colors.text,
   },
   subtitleText: {
-    fontSize: 12,
+    fontSize: Typography.sizes.xs,
+    lineHeight: Typography.lineHeights.xs,
     color: Colors.textSecondary,
-    marginTop: 1,
-  },
-  profileButton: {
-    width: 40,
-    height: 40,
-    borderRadius: 14,
-    backgroundColor: Colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: Colors.border,
-    overflow: 'hidden',
-    shadowColor: '#0F172A',
-    shadowOffset: { width: 0, height: 2 },
-    shadowRadius: 6,
-    elevation: 2,
-  },
-  profileAvatarImg: {
-    width: '100%',
-    height: '100%',
+    marginTop: Spacing.xxs,
   },
   notificationDot: {
     position: 'absolute',
-    top: 8,
-    right: 8,
+    top: 9,
+    right: 9,
     width: 9,
     height: 9,
     borderRadius: 4.5,
@@ -340,37 +297,9 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderColor: Colors.surface,
   },
-  modalContainer: {
-    flex: 1,
-    backgroundColor: Colors.background,
-  },
-  modalTopBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingVertical: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
-    backgroundColor: Colors.surface,
-  },
-  modalTitleGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  modalHeaderTitle: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: Colors.text,
-  },
-  modalCloseButton: {
-    padding: 4,
-  },
-  modalScrollContent: {
-    padding: 20,
-    paddingBottom: 40,
-  },
 });
+
+export const Header = React.memo(HeaderComponent);
+Header.displayName = 'Header';
 
 export default Header;

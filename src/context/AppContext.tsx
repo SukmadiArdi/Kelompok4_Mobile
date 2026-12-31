@@ -9,6 +9,7 @@ import {
   BookingCraftItem,
   BookingCostBreakdown,
   GemReview,
+  PaymentOrder,
 } from '../types';
 import {
   LocalStorage,
@@ -41,6 +42,8 @@ interface AppContextType {
   products: ArtisanProduct[];
   cart: CartItem[];
   bookings: Booking[];
+  paymentOrders: PaymentOrder[];
+  pendingPaymentCount: number;
   savedGemIds: string[];
   favoriteProductIds: string[];
 
@@ -85,8 +88,14 @@ interface AppContextType {
     options?: {
       selectedCrafts?: BookingCraftItem[];
       costBreakdown?: BookingCostBreakdown;
+      status?: 'Dikonfirmasi' | 'Selesai' | 'Menunggu';
+      paymentOrderId?: string;
     }
   ) => Promise<Booking>;
+
+  // Midtrans Payment Orders (Menunggu Pembayaran & Riwayat Transaksi)
+  addPaymentOrder: (order: PaymentOrder) => void;
+  updatePaymentOrderStatus: (orderId: string, updates: Partial<PaymentOrder>) => void;
 
   // Dynamic REST API Data & Status (Task 02)
   isLoading: boolean;
@@ -120,6 +129,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // States with Local Storage Persistence
   const [cart, setCart] = useState<CartItem[]>([]);
   const [bookings, setBookings] = useState<Booking[]>([]);
+  const [paymentOrders, setPaymentOrders] = useState<PaymentOrder[]>([]);
   const [savedGemIds, setSavedGemIds] = useState<string[]>([]);
   const [favoriteProductIds, setFavoriteProductIds] = useState<string[]>([]);
   const [userPreferences, setUserPreferences] = useState<UserPreferences>(DEFAULT_PREFERENCES);
@@ -182,6 +192,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           LOCAL_STORAGE_KEYS.BOOKINGS,
           []
         );
+        const storedPaymentOrders = await LocalStorage.getItem<PaymentOrder[]>(
+          LOCAL_STORAGE_KEYS.PAYMENT_ORDERS,
+          []
+        );
         const storedSavedGems = await LocalStorage.getItem<string[]>(
           LOCAL_STORAGE_KEYS.SAVED_GEMS,
           ['gem-1', 'gem-3']
@@ -202,6 +216,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setCart(storedCart);
         bookingsRef.current = storedBookings;
         setBookings(storedBookings);
+        setPaymentOrders(storedPaymentOrders);
         setSavedGemIds(storedSavedGems);
         setFavoriteProductIds(storedFavorites);
         setUserPreferences(hydratedPrefs);
@@ -449,6 +464,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       options?: {
         selectedCrafts?: BookingCraftItem[];
         costBreakdown?: BookingCostBreakdown;
+        status?: 'Dikonfirmasi' | 'Selesai' | 'Menunggu';
+        paymentOrderId?: string;
       }
     ): Promise<Booking> => {
       if (!isStorageLoaded || bookingWritePending.current) {
@@ -469,11 +486,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         timeSlot,
         guestsCount,
         totalPrice: computedTotal,
-        status: 'Dikonfirmasi',
+        status: options?.status ?? 'Dikonfirmasi',
         guideName: experience.guide.name,
         createdAt: new Date().toISOString().split('T')[0],
         ...(selectedCrafts.length > 0 ? { selectedCrafts } : {}),
         ...(costBreakdown ? { costBreakdown } : {}),
+        ...(options?.paymentOrderId ? { paymentOrderId: options.paymentOrderId } : {}),
       };
 
       bookingWritePending.current = true;
@@ -491,6 +509,63 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     },
     [isStorageLoaded]
+  );
+
+  // 3b. Persist Midtrans Payment Orders (Menunggu Pembayaran & Riwayat Transaksi)
+  const addPaymentOrder = useCallback((order: PaymentOrder) => {
+    setPaymentOrders((prev) => {
+      const existsIdx = prev.findIndex((o) => o.orderId === order.orderId);
+      const updated =
+        existsIdx >= 0
+          ? prev.map((o, i) => (i === existsIdx ? { ...o, ...order } : o))
+          : [order, ...prev];
+      void LocalStorage.setItem(LOCAL_STORAGE_KEYS.PAYMENT_ORDERS, updated).catch((err) =>
+        console.error('Error saving payment orders to storage:', err)
+      );
+      return updated;
+    });
+  }, []);
+
+  const updatePaymentOrderStatus = useCallback(
+    (orderId: string, updates: Partial<PaymentOrder>) => {
+      setPaymentOrders((prev) => {
+        const updated = prev.map((order) =>
+          order.orderId === orderId ? { ...order, ...updates } : order
+        );
+        void LocalStorage.setItem(LOCAL_STORAGE_KEYS.PAYMENT_ORDERS, updated).catch((err) =>
+          console.error('Error updating payment order in storage:', err)
+        );
+        return updated;
+      });
+
+      // Sinkronkan status Booking (Menunggu -> Dikonfirmasi) jika pembayaran booking sudah Lunas
+      if (updates.status === 'paid') {
+        setBookings((prevBookings) => {
+          let changed = false;
+          const nextBookings = prevBookings.map((b) => {
+            if (
+              (b.paymentOrderId === orderId || (updates.referenceId && b.id === updates.referenceId)) &&
+              b.status !== 'Dikonfirmasi'
+            ) {
+              changed = true;
+              return { ...b, status: 'Dikonfirmasi' as const };
+            }
+            return b;
+          });
+          if (changed) {
+            bookingsRef.current = nextBookings;
+            void LocalStorage.setItem(LOCAL_STORAGE_KEYS.BOOKINGS, nextBookings).catch(() => {});
+          }
+          return nextBookings;
+        });
+      }
+    },
+    []
+  );
+
+  const pendingPaymentCount = useMemo(
+    () => paymentOrders.filter((o) => o.status === 'pending').length,
+    [paymentOrders]
   );
 
   // 4. Persist Bookmark Gems on change
@@ -615,6 +690,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setCart([]);
     bookingsRef.current = [];
     setBookings([]);
+    setPaymentOrders([]);
     setSavedGemIds([]);
     setFavoriteProductIds([]);
     setUserPreferences(DEFAULT_PREFERENCES);
@@ -708,6 +784,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setProducts,
       cart,
       bookings,
+      paymentOrders,
+      pendingPaymentCount,
       savedGemIds,
       favoriteProductIds,
       isStorageLoaded,
@@ -733,6 +811,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       cartCount,
       cartSubtotal,
       createBooking,
+      addPaymentOrder,
+      updatePaymentOrderStatus,
       toggleBookmarkGem,
       toggleFavoriteProduct,
       addGemReview,
@@ -753,6 +833,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setProducts,
       cart,
       bookings,
+      paymentOrders,
+      pendingPaymentCount,
       savedGemIds,
       favoriteProductIds,
       isStorageLoaded,
@@ -776,6 +858,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       cartCount,
       cartSubtotal,
       createBooking,
+      addPaymentOrder,
+      updatePaymentOrderStatus,
       toggleBookmarkGem,
       toggleFavoriteProduct,
       addGemReview,

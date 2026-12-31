@@ -45,12 +45,41 @@ export default function RootLayout() {
   );
 }
 
+/**
+ * Isolated route guard component so `useSegments()` changes on navigation
+ * NEVER trigger a full re-render of `RootLayoutNav`, `ThemeProvider`, or `Stack`.
+ */
+function AuthRouteGuard({ fontsLoaded }: { fontsLoaded: boolean }) {
+  const { isAuthenticated, isInitializing } = useAuth();
+  const segments = useSegments();
+  const router = useRouter();
+  const rootNavigationState = useRootNavigationState();
+
+  useEffect(() => {
+    if (!fontsLoaded || isInitializing || !rootNavigationState?.key) {
+      return;
+    }
+
+    const firstSegment = (segments[0] as string) || '';
+    const inAuthGroup =
+      firstSegment === 'auth' ||
+      firstSegment === 'login' ||
+      firstSegment === 'modal';
+
+    if (!isAuthenticated && !inAuthGroup) {
+      router.replace('/auth/login');
+    } else if (isAuthenticated && inAuthGroup && firstSegment !== 'modal') {
+      router.replace('/(tabs)');
+    }
+  }, [isAuthenticated, isInitializing, fontsLoaded, segments, router, rootNavigationState?.key]);
+
+  return null;
+}
+
 function RootLayoutNav({ fontsLoaded }: { fontsLoaded: boolean }) {
   const systemColorScheme = useColorScheme();
   const { userPreferences } = useApp();
   const { isAuthenticated, isInitializing } = useAuth();
-  const segments = useSegments();
-  const router = useRouter();
   const rootNavigationState = useRootNavigationState();
 
   const darkMode = isDarkTheme(userPreferences.theme, systemColorScheme);
@@ -75,25 +104,6 @@ function RootLayoutNav({ fontsLoaded }: { fontsLoaded: boolean }) {
       SplashScreen.hideAsync().catch(() => {});
     }
   }, [fontsLoaded, isInitializing]);
-
-  // [WEEK 5 / MODUL 4: ROUTE PROTECTION NAVIGATION GUARD]
-  useEffect(() => {
-    if (!fontsLoaded || isInitializing || !rootNavigationState?.key) {
-      return;
-    }
-
-    const firstSegment = (segments[0] as string) || '';
-    const inAuthGroup =
-      firstSegment === 'auth' ||
-      firstSegment === 'login' ||
-      firstSegment === 'modal';
-
-    if (!isAuthenticated && !inAuthGroup) {
-      router.replace('/auth/login');
-    } else if (isAuthenticated && inAuthGroup && firstSegment !== 'modal') {
-      router.replace('/(tabs)');
-    }
-  }, [isAuthenticated, isInitializing, fontsLoaded, segments, router, rootNavigationState?.key]);
 
   if (!fontsLoaded) {
     return null;
@@ -128,9 +138,11 @@ function RootLayoutNav({ fontsLoaded }: { fontsLoaded: boolean }) {
   return (
     <ThemeProvider value={darkMode ? DarkTheme : DefaultTheme}>
       <StatusBar style={darkMode ? 'light' : 'dark'} />
+      <AuthRouteGuard fontsLoaded={fontsLoaded} />
       <Stack
         screenOptions={{
           headerShown: false,
+          freezeOnBlur: true,
           contentStyle: { backgroundColor: themeColors.background },
         }}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />

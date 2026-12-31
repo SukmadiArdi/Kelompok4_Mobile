@@ -14,11 +14,18 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons, Feather } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { Typography, Spacing, BorderRadius } from '@/src/constants/Theme';
+import {
+  BorderRadius,
+  Spacing,
+  TouchTarget,
+  Typography,
+} from '@/src/constants/Theme';
 import { useAppTheme, ThemePalette } from '@/src/hooks/useAppTheme';
 import { BrandLogo } from '@/src/components/common/BrandLogo';
+import { TactilePressable } from '@/src/components/common/TactilePressable';
 import { useAuth } from '@/src/context/AuthContext';
 import { getSupabaseStatus } from '@/src/services/supabaseClient';
+import { triggerHaptic } from '@/src/utils/haptics';
 
 export default function LoginScreen() {
   const { colors: Colors } = useAppTheme();
@@ -44,11 +51,14 @@ export default function LoginScreen() {
     try {
       const res = await login(email, password);
       if (res.success) {
+        triggerHaptic('success');
         router.replace('/(tabs)');
       } else {
+        triggerHaptic('warning');
         setErrorMessage(res.message || 'Gagal masuk. Periksa data Anda.');
       }
     } catch {
+      triggerHaptic('warning');
       setErrorMessage('Terjadi kesalahan saat masuk. Silakan coba lagi.');
     } finally {
       setSubmitting(false);
@@ -60,8 +70,10 @@ export default function LoginScreen() {
     setSubmitting(true);
     try {
       await loginDemo();
+      triggerHaptic('success');
       router.replace('/(tabs)');
     } catch {
+      triggerHaptic('warning');
       setErrorMessage('Gagal menggunakan akun demo.');
     } finally {
       setSubmitting(false);
@@ -168,7 +180,11 @@ export default function LoginScreen() {
                   editable={!(submitting || isLoading)}
                 />
                 <TouchableOpacity
-                  onPress={() => setShowPassword(!showPassword)}
+                  onPress={() => {
+                    triggerHaptic('selection');
+                    setShowPassword(!showPassword);
+                  }}
+                  hitSlop={TouchTarget.hitSlopSmall}
                   style={styles.eyeBtn}>
                   <Feather
                     name={showPassword ? 'eye-off' : 'eye'}
@@ -180,20 +196,21 @@ export default function LoginScreen() {
             </View>
 
             {/* Primary Submit Button */}
-            <TouchableOpacity
+            <TactilePressable
               style={[styles.primaryBtn, (submitting || isLoading) && styles.btnDisabled]}
               onPress={handleLogin}
-              disabled={submitting || isLoading}
-              activeOpacity={0.85}>
+              haptic="medium"
+              scaleTo={0.97}
+              disabled={submitting || isLoading}>
               {submitting ? (
-                <ActivityIndicator color={Colors.surface} size="small" />
+                <ActivityIndicator color={Colors.onPrimary} size="small" />
               ) : (
                 <>
                   <Text style={styles.primaryBtnText}>Masuk Sekarang</Text>
-                  <Ionicons name="arrow-forward" size={18} color={Colors.surface} />
+                  <Ionicons name="arrow-forward" size={18} color={Colors.onPrimary} />
                 </>
               )}
-            </TouchableOpacity>
+            </TactilePressable>
 
             {/* Divider */}
             <View style={styles.dividerRow}>
@@ -203,14 +220,15 @@ export default function LoginScreen() {
             </View>
 
             {/* Quick Demo Login Button */}
-            <TouchableOpacity
+            <TactilePressable
               style={styles.demoBtn}
               onPress={handleDemoLogin}
-              disabled={submitting || isLoading}
-              activeOpacity={0.85}>
+              haptic="medium"
+              scaleTo={0.97}
+              disabled={submitting || isLoading}>
               <MaterialCommunityIcons name="lightning-bolt" size={20} color={Colors.accent} />
               <Text style={styles.demoBtnText}>Masuk Cepat (Akun Demo)</Text>
-            </TouchableOpacity>
+            </TactilePressable>
             <Text style={styles.demoHint}>
               Demo user: Arya Wibowo (arya.wibowo@lokaltrip.id / password123)
             </Text>
@@ -332,13 +350,13 @@ const createStyles = (Colors: ThemePalette) => StyleSheet.create({
   errorBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: Spacing.sm,
     backgroundColor: Colors.dangerLight,
-    padding: 12,
+    padding: Spacing.ms,
     borderRadius: BorderRadius.md,
     marginBottom: Spacing.md,
     borderWidth: 1,
-    borderColor: '#FCA5A5',
+    borderColor: Colors.dangerBorder,
   },
   errorText: {
     flex: 1,
@@ -392,9 +410,9 @@ const createStyles = (Colors: ThemePalette) => StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
+    gap: Spacing.sm,
     backgroundColor: Colors.primary,
-    height: 50,
+    height: TouchTarget.primaryCta,
     borderRadius: BorderRadius.md,
     marginTop: Spacing.xs,
     shadowColor: Colors.primary,
@@ -409,7 +427,7 @@ const createStyles = (Colors: ThemePalette) => StyleSheet.create({
   primaryBtnText: {
     fontSize: Typography.sizes.base,
     fontWeight: Typography.weights.bold,
-    color: Colors.surface,
+    color: Colors.onPrimary,
   },
   dividerRow: {
     flexDirection: 'row',
@@ -422,7 +440,7 @@ const createStyles = (Colors: ThemePalette) => StyleSheet.create({
     backgroundColor: Colors.borderLight,
   },
   dividerText: {
-    paddingHorizontal: 12,
+    paddingHorizontal: Spacing.ms,
     fontSize: Typography.sizes.xs,
     color: Colors.textMuted,
     fontWeight: Typography.weights.semiBold,
@@ -431,23 +449,23 @@ const createStyles = (Colors: ThemePalette) => StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
+    gap: Spacing.sm,
     backgroundColor: Colors.accentLight,
     borderWidth: 1,
-    borderColor: Colors.accent,
-    height: 46,
+    borderColor: Colors.accentBorder,
+    height: TouchTarget.comfortable,
     borderRadius: BorderRadius.md,
   },
   demoBtnText: {
     fontSize: Typography.sizes.sm,
     fontWeight: Typography.weights.bold,
-    color: Colors.earth,
+    color: Colors.accentText,
   },
   demoHint: {
-    fontSize: 11,
+    fontSize: Typography.sizes.xs,
     color: Colors.textMuted,
     textAlign: 'center',
-    marginTop: 6,
+    marginTop: Spacing.sm,
   },
   footerRow: {
     flexDirection: 'row',

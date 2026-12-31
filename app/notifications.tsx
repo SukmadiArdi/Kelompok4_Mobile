@@ -22,7 +22,6 @@ export default function NotificationsScreen() {
         showBack={true}
         showCart={false}
         showNotification={false}
-        showProfile={false}
       />
 
       <ScrollView
