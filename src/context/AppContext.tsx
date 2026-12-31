@@ -108,11 +108,15 @@ interface AppContextType {
   setGems: React.Dispatch<React.SetStateAction<HiddenGem[]>>;
   setProducts: React.Dispatch<React.SetStateAction<ArtisanProduct[]>>;
 
-  // Bookmarking & favorites
+  // Bookmarking, favorites & Hidden Gems moderation (RBAC + Persistence)
+  customGemIds: string[];
+  deletedGemIds: string[];
   toggleBookmarkGem: (gemId: string) => void;
   toggleFavoriteProduct: (productId: string) => void;
   addGemReview: (gemId: string, review: Omit<GemReview, 'id' | 'date'>) => void;
   addHiddenGem: (gem: Omit<HiddenGem, 'id' | 'likesCount' | 'reviewsCount' | 'rating' | 'reviews'>) => HiddenGem;
+  deleteHiddenGem: (gemId: string) => Promise<void>;
+  restoreDeletedGems: () => Promise<void>;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
@@ -132,6 +136,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [paymentOrders, setPaymentOrders] = useState<PaymentOrder[]>([]);
   const [savedGemIds, setSavedGemIds] = useState<string[]>([]);
   const [favoriteProductIds, setFavoriteProductIds] = useState<string[]>([]);
+  const [customGemIds, setCustomGemIds] = useState<string[]>([]);
+  const [deletedGemIds, setDeletedGemIds] = useState<string[]>([]);
   const [userPreferences, setUserPreferences] = useState<UserPreferences>(DEFAULT_PREFERENCES);
 
   // States with Secure Storage Persistence
@@ -162,6 +168,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const savedGemIdsRef = useRef<string[]>(savedGemIds);
   const favoriteProductIdsRef = useRef<string[]>(favoriteProductIds);
   const userPreferencesRef = useRef<UserPreferences>(userPreferences);
+  const customGemsRef = useRef<HiddenGem[]>([]);
+  const deletedGemIdsRef = useRef<string[]>([]);
 
   useEffect(() => {
     cartRef.current = cart;
@@ -256,16 +264,41 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     void loadStoredAppData();
   }, []);
 
-  // Helper untuk menggabungkan ulasan pengguna (beserta foto bukti kunjungan) yang tersimpan di Local Storage
-  const mergeStoredReviews = useCallback(async (rawGems: HiddenGem[]): Promise<HiddenGem[]> => {
+  // Helper untuk menggabungkan kontribusi Hidden Gem persisten, daftar moderasi (hapus),
+  // dan ulasan pengguna (beserta foto bukti kunjungan) yang tersimpan di Local Storage
+  const mergeStoredGemsAndReviews = useCallback(async (rawGems: HiddenGem[]): Promise<HiddenGem[]> => {
+    let combinedGems = rawGems;
+    try {
+      const [storedCustomGems, storedDeletedIds] = await Promise.all([
+        LocalStorage.getItem<HiddenGem[]>(LOCAL_STORAGE_KEYS.CUSTOM_GEMS, []),
+        LocalStorage.getItem<string[]>(LOCAL_STORAGE_KEYS.DELETED_GEM_IDS, []),
+      ]);
+
+      const deletedSet = new Set(storedDeletedIds);
+      const validCustomGems = storedCustomGems.filter((g) => g && !deletedSet.has(g.id));
+      const customIdSet = new Set(validCustomGems.map((g) => g.id));
+
+      customGemsRef.current = validCustomGems;
+      deletedGemIdsRef.current = storedDeletedIds;
+      setCustomGemIds(validCustomGems.map((g) => g.id));
+      setDeletedGemIds(storedDeletedIds);
+
+      const visibleRemoteGems = rawGems.filter(
+        (g) => !deletedSet.has(g.id) && !customIdSet.has(g.id)
+      );
+      combinedGems = [...validCustomGems, ...visibleRemoteGems];
+    } catch {
+      combinedGems = rawGems;
+    }
+
     try {
       const storedReviews = await LocalStorage.getItem<Record<string, GemReview[]>>(
         LOCAL_STORAGE_KEYS.CUSTOM_REVIEWS,
         {}
       );
-      if (!storedReviews || Object.keys(storedReviews).length === 0) return rawGems;
+      if (!storedReviews || Object.keys(storedReviews).length === 0) return combinedGems;
 
-      return rawGems.map((g) => {
+      return combinedGems.map((g) => {
         const customList = storedReviews[g.id];
         if (customList && customList.length > 0) {
           const existingIds = new Set(g.reviews.map((r) => r.id));
@@ -279,7 +312,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return g;
       });
     } catch {
-      return rawGems;
+      return combinedGems;
     }
   }, []);
 
@@ -298,9 +331,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         fetchAllAppDataApi(),
         fetchUserBookingsFromSupabase(),
       ]);
-      const gemsWithReviews = await mergeStoredReviews(result.gems);
+      const gemsWithLocalData = await mergeStoredGemsAndReviews(result.gems);
       setExperiences(result.experiences);
-      setGems(gemsWithReviews);
+      setGems(gemsWithLocalData);
       setProducts(result.products);
 
       // Sinkronkan riwayat booking cloud dengan cache lokal (deduplikasi by ID)
@@ -329,7 +362,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setIsSyncing(false);
       setIsLoading(false);
     }
-  }, [mergeStoredReviews]);
+  }, [mergeStoredGemsAndReviews]);
 
   useEffect(() => {
     let isMounted = true;
@@ -693,6 +726,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setPaymentOrders([]);
     setSavedGemIds([]);
     setFavoriteProductIds([]);
+    customGemsRef.current = [];
+    deletedGemIdsRef.current = [];
+    setCustomGemIds([]);
+    setDeletedGemIds([]);
     setUserPreferences(DEFAULT_PREFERENCES);
     await refreshStorageSnapshot();
   }, [refreshStorageSnapshot]);
@@ -745,7 +782,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
   }, []);
 
-  // Add New Hidden Gem (Community Contribution)
+  // Add New Hidden Gem (Community Contribution - Persisten ke AsyncStorage)
   const addHiddenGem = useCallback(
     (
       newGemData: Omit<
@@ -762,10 +799,55 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         reviews: [],
       };
       setGems((prev) => [newGem, ...prev]);
+
+      const nextCustomGems = [
+        newGem,
+        ...customGemsRef.current.filter((g) => g.id !== newGem.id),
+      ];
+      customGemsRef.current = nextCustomGems;
+      setCustomGemIds(nextCustomGems.map((g) => g.id));
+
+      void LocalStorage.setItem(LOCAL_STORAGE_KEYS.CUSTOM_GEMS, nextCustomGems).catch((e) =>
+        console.warn('Gagal menyimpan kontribusi Hidden Gem ke local storage:', e)
+      );
+
       return newGem;
     },
     []
   );
+
+  // Delete Hidden Gem (Moderasi Admin / RBAC - Persisten ke AsyncStorage)
+  const deleteHiddenGem = useCallback(async (gemId: string): Promise<void> => {
+    setGems((prev) => prev.filter((g) => g.id !== gemId));
+
+    if (savedGemIdsRef.current.includes(gemId)) {
+      const nextSaved = savedGemIdsRef.current.filter((id) => id !== gemId);
+      savedGemIdsRef.current = nextSaved;
+      setSavedGemIds(nextSaved);
+      await LocalStorage.setItem(LOCAL_STORAGE_KEYS.SAVED_GEMS, nextSaved);
+    }
+
+    const isCustom = customGemsRef.current.some((g) => g.id === gemId);
+    if (isCustom) {
+      const nextCustomGems = customGemsRef.current.filter((g) => g.id !== gemId);
+      customGemsRef.current = nextCustomGems;
+      setCustomGemIds(nextCustomGems.map((g) => g.id));
+      await LocalStorage.setItem(LOCAL_STORAGE_KEYS.CUSTOM_GEMS, nextCustomGems);
+    } else if (!deletedGemIdsRef.current.includes(gemId)) {
+      const nextDeleted = [...deletedGemIdsRef.current, gemId];
+      deletedGemIdsRef.current = nextDeleted;
+      setDeletedGemIds(nextDeleted);
+      await LocalStorage.setItem(LOCAL_STORAGE_KEYS.DELETED_GEM_IDS, nextDeleted);
+    }
+  }, []);
+
+  // Restore Catalog Hidden Gems yang sebelumnya dihapus Admin
+  const restoreDeletedGems = useCallback(async (): Promise<void> => {
+    deletedGemIdsRef.current = [];
+    setDeletedGemIds([]);
+    await LocalStorage.removeItem(LOCAL_STORAGE_KEYS.DELETED_GEM_IDS);
+    await refreshApiData();
+  }, [refreshApiData]);
 
   const contextValue = useMemo(
     () => ({
@@ -817,6 +899,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       toggleFavoriteProduct,
       addGemReview,
       addHiddenGem,
+      customGemIds,
+      deletedGemIds,
+      deleteHiddenGem,
+      restoreDeletedGems,
     }),
     [
       experiences,
@@ -864,6 +950,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       toggleFavoriteProduct,
       addGemReview,
       addHiddenGem,
+      customGemIds,
+      deletedGemIds,
+      deleteHiddenGem,
+      restoreDeletedGems,
     ]
   );
 

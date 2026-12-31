@@ -16,6 +16,8 @@ export const LOCAL_STORAGE_KEYS = {
   PAYMENT_ORDERS: '@lokaltrip_payment_orders_v1',
   USER_PREFERENCES: '@lokaltrip_user_preferences_v1',
   CUSTOM_REVIEWS: '@lokaltrip_gem_reviews_v1',
+  CUSTOM_GEMS: '@lokaltrip_custom_gems_v1',
+  DELETED_GEM_IDS: '@lokaltrip_deleted_gem_ids_v1',
 } as const;
 
 export type LocalStorageKey = typeof LOCAL_STORAGE_KEYS[keyof typeof LOCAL_STORAGE_KEYS];

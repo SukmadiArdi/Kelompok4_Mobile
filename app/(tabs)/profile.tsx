@@ -27,7 +27,9 @@ import { getSupabaseStatus } from '@/src/services/supabaseClient';
 import { GemCard } from '@/src/components/map/GemCard';
 import { StorageManagerView } from '@/src/components/profile/StorageManagerView';
 import { DeviceNotificationView } from '@/src/components/profile/DeviceNotificationView';
+import { AdminCuratorPanel } from '@/src/components/profile/AdminCuratorPanel';
 import { ETicketView, getBookingStatusMeta } from '@/src/components/profile/ETicketView';
+import { getRoleMetadata } from '@/src/utils/rbac';
 import { PaymentOrdersView } from '@/src/components/payment/PaymentOrdersView';
 import { getRemoteImageSource } from '@/src/utils/imageSource';
 import { imagePickerService, ImagePickerResult } from '@/src/services/imagePickerService';
@@ -50,7 +52,20 @@ export default function ProfileScreen() {
     isOnline,
     userPreferences,
   } = useApp();
-  const { user, session, isAuthenticated, isLoading: isAuthLoading, logout, loginDemo, updateProfile } = useAuth();
+  const {
+    user,
+    session,
+    isAdmin,
+    can,
+    isAuthenticated,
+    isLoading: isAuthLoading,
+    logout,
+    loginDemo,
+    updateProfile,
+  } = useAuth();
+  const roleMeta = getRoleMetadata(user);
+  const canAccessAdminPanel = can('access_admin_panel');
+  const canInspectDiagnostics = can('inspect_storage_cloud') || showCoursework;
   const darkMode = isDarkTheme(userPreferences.theme, systemScheme);
   const themeColors = useMemo(
     () => getThemeColors(userPreferences.theme, systemScheme),
@@ -65,7 +80,7 @@ export default function ProfileScreen() {
   const ticket = bookings.find((booking) => booking.id === ticketId);
 
   const [activeTab, setActiveTab] = useState<
-    'bookings' | 'payments' | 'saved' | 'storage' | 'cloud' | 'notifications'
+    'admin' | 'bookings' | 'payments' | 'saved' | 'storage' | 'cloud' | 'notifications'
   >(() => (tab === 'payments' ? 'payments' : 'bookings'));
   const [handledRouteParam, setHandledRouteParam] = useState<string | undefined>(() =>
     tab === 'payments' ? 'payments' : ticketId ? `ticket:${ticketId}` : undefined
@@ -78,6 +93,12 @@ export default function ProfileScreen() {
     setHandledRouteParam(incomingRouteParam);
     setActiveTab(tab === 'payments' ? 'payments' : 'bookings');
   }
+
+  const effectiveTab =
+    (activeTab === 'admin' && !canAccessAdminPanel) ||
+    ((activeTab === 'storage' || activeTab === 'cloud') && !canInspectDiagnostics)
+      ? 'bookings'
+      : activeTab;
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [editName, setEditName] = useState('');
   const [editPhone, setEditPhone] = useState('');
@@ -376,11 +397,40 @@ export default function ProfileScreen() {
                     {user.bio}
                   </Text>
                 ) : null}
-                <View style={styles.badgePill}>
-                  <Ionicons name="compass" size={12} color={Colors.secondary} />
-                  <Text style={styles.badgePillText} numberOfLines={1}>
-                    {user.badge || 'Penjelajah Budaya Nusantara'}
-                  </Text>
+                <View style={styles.badgeRow}>
+                  <View
+                    style={[
+                      styles.roleBadgePill,
+                      isAdmin
+                        ? {
+                            backgroundColor: themeColors.primaryLight,
+                            borderColor: themeColors.primaryBorder,
+                          }
+                        : {
+                            backgroundColor: themeColors.secondaryLight,
+                            borderColor: themeColors.secondaryBorder,
+                          },
+                    ]}>
+                    <Ionicons
+                      name={roleMeta.icon}
+                      size={11}
+                      color={isAdmin ? themeColors.primary : themeColors.secondary}
+                    />
+                    <Text
+                      style={[
+                        styles.roleBadgeText,
+                        { color: isAdmin ? themeColors.primary : themeColors.secondary },
+                      ]}
+                      numberOfLines={1}>
+                      {roleMeta.shortLabel}
+                    </Text>
+                  </View>
+                  <View style={styles.badgePill}>
+                    <Ionicons name="compass" size={12} color={Colors.secondary} />
+                    <Text style={styles.badgePillText} numberOfLines={1}>
+                      {user.badge || 'Penjelajah Budaya Nusantara'}
+                    </Text>
+                  </View>
                 </View>
               </View>
             </View>
@@ -519,7 +569,7 @@ export default function ProfileScreen() {
         )}
 
         {/* Pending Payment Alert Banner */}
-        {pendingPaymentCount > 0 && activeTab !== 'payments' && (
+        {pendingPaymentCount > 0 && effectiveTab !== 'payments' && (
           <TouchableOpacity
             onPress={() => setActiveTab('payments')}
             activeOpacity={0.82}
@@ -568,17 +618,68 @@ export default function ProfileScreen() {
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.tabScrollContent}
           style={styles.tabScrollView}>
+          {canAccessAdminPanel && (
+            <TouchableOpacity
+              onPress={() => setActiveTab('admin')}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: effectiveTab === 'admin' }}
+              style={[
+                styles.tabPill,
+                {
+                  backgroundColor: darkMode ? themeColors.surfaceSubtle : '#F1F5F9',
+                  borderColor: darkMode ? themeColors.border : '#E2E8F0',
+                },
+                effectiveTab === 'admin' && [
+                  styles.tabPillActive,
+                  {
+                    backgroundColor: themeColors.surface,
+                    borderColor: themeColors.primary,
+                  },
+                ],
+              ]}
+              activeOpacity={0.78}>
+              <Ionicons
+                name={effectiveTab === 'admin' ? 'shield-checkmark' : 'shield-checkmark-outline'}
+                size={15}
+                color={effectiveTab === 'admin' ? themeColors.primary : themeColors.textSecondary}
+              />
+              <Text
+                style={[
+                  styles.tabPillText,
+                  { color: themeColors.textSecondary },
+                  effectiveTab === 'admin' && { color: themeColors.primary, fontWeight: '700' },
+                ]}>
+                Kurasi Admin
+              </Text>
+              <View
+                style={[
+                  styles.tabCountBadge,
+                  { backgroundColor: themeColors.primaryLight },
+                  effectiveTab === 'admin' && { backgroundColor: themeColors.primary },
+                ]}>
+                <Text
+                  style={[
+                    styles.tabCountText,
+                    { color: themeColors.primary },
+                    effectiveTab === 'admin' && styles.tabCountTextActive,
+                  ]}>
+                  {gems.length}
+                </Text>
+              </View>
+            </TouchableOpacity>
+          )}
+
           <TouchableOpacity
             onPress={() => setActiveTab('payments')}
             accessibilityRole="tab"
-            accessibilityState={{ selected: activeTab === 'payments' }}
+            accessibilityState={{ selected: effectiveTab === 'payments' }}
             style={[
               styles.tabPill,
               {
                 backgroundColor: darkMode ? themeColors.surfaceSubtle : '#F1F5F9',
                 borderColor: darkMode ? themeColors.border : '#E2E8F0',
               },
-              activeTab === 'payments' && [
+              effectiveTab === 'payments' && [
                 styles.tabPillActive,
                 {
                   backgroundColor: themeColors.surface,
@@ -588,15 +689,15 @@ export default function ProfileScreen() {
             ]}
             activeOpacity={0.78}>
             <Ionicons
-              name={activeTab === 'payments' ? 'card' : 'card-outline'}
+              name={effectiveTab === 'payments' ? 'card' : 'card-outline'}
               size={15}
-              color={activeTab === 'payments' ? themeColors.primary : themeColors.textSecondary}
+              color={effectiveTab === 'payments' ? themeColors.primary : themeColors.textSecondary}
             />
             <Text
               style={[
                 styles.tabPillText,
                 { color: themeColors.textSecondary },
-                activeTab === 'payments' && { color: themeColors.primary, fontWeight: '700' },
+                effectiveTab === 'payments' && { color: themeColors.primary, fontWeight: '700' },
               ]}>
               Pembayaran
             </Text>
@@ -611,13 +712,13 @@ export default function ProfileScreen() {
                         ? themeColors.border
                         : '#E2E8F0',
                 },
-                activeTab === 'payments' && { backgroundColor: themeColors.primary },
+                effectiveTab === 'payments' && { backgroundColor: themeColors.primary },
               ]}>
               <Text
                 style={[
                   styles.tabCountText,
                   { color: pendingPaymentCount > 0 ? themeColors.onPrimary : themeColors.textSecondary },
-                  activeTab === 'payments' && styles.tabCountTextActive,
+                  effectiveTab === 'payments' && styles.tabCountTextActive,
                 ]}>
                 {pendingPaymentCount > 0 ? pendingPaymentCount : paymentOrders.length}
               </Text>
@@ -627,14 +728,14 @@ export default function ProfileScreen() {
           <TouchableOpacity
             onPress={() => setActiveTab('bookings')}
             accessibilityRole="tab"
-            accessibilityState={{ selected: activeTab === 'bookings' }}
+            accessibilityState={{ selected: effectiveTab === 'bookings' }}
             style={[
               styles.tabPill,
               {
                 backgroundColor: darkMode ? themeColors.surfaceSubtle : '#F1F5F9',
                 borderColor: darkMode ? themeColors.border : '#E2E8F0',
               },
-              activeTab === 'bookings' && [
+              effectiveTab === 'bookings' && [
                 styles.tabPillActive,
                 {
                   backgroundColor: themeColors.surface,
@@ -644,15 +745,15 @@ export default function ProfileScreen() {
             ]}
             activeOpacity={0.78}>
             <Ionicons
-              name={activeTab === 'bookings' ? 'ticket' : 'ticket-outline'}
+              name={effectiveTab === 'bookings' ? 'ticket' : 'ticket-outline'}
               size={15}
-              color={activeTab === 'bookings' ? themeColors.primary : themeColors.textSecondary}
+              color={effectiveTab === 'bookings' ? themeColors.primary : themeColors.textSecondary}
             />
             <Text
               style={[
                 styles.tabPillText,
                 { color: themeColors.textSecondary },
-                activeTab === 'bookings' && { color: themeColors.primary, fontWeight: '700' },
+                effectiveTab === 'bookings' && { color: themeColors.primary, fontWeight: '700' },
               ]}>
               Booking
             </Text>
@@ -660,13 +761,13 @@ export default function ProfileScreen() {
               style={[
                 styles.tabCountBadge,
                 { backgroundColor: darkMode ? themeColors.border : '#E2E8F0' },
-                activeTab === 'bookings' && { backgroundColor: themeColors.primary },
+                effectiveTab === 'bookings' && { backgroundColor: themeColors.primary },
               ]}>
               <Text
                 style={[
                   styles.tabCountText,
                   { color: themeColors.textSecondary },
-                  activeTab === 'bookings' && styles.tabCountTextActive,
+                  effectiveTab === 'bookings' && styles.tabCountTextActive,
                 ]}>
                 {bookings.length}
               </Text>
@@ -676,14 +777,14 @@ export default function ProfileScreen() {
           <TouchableOpacity
             onPress={() => setActiveTab('saved')}
             accessibilityRole="tab"
-            accessibilityState={{ selected: activeTab === 'saved' }}
+            accessibilityState={{ selected: effectiveTab === 'saved' }}
             style={[
               styles.tabPill,
               {
                 backgroundColor: darkMode ? themeColors.surfaceSubtle : '#F1F5F9',
                 borderColor: darkMode ? themeColors.border : '#E2E8F0',
               },
-              activeTab === 'saved' && [
+              effectiveTab === 'saved' && [
                 styles.tabPillActive,
                 {
                   backgroundColor: themeColors.surface,
@@ -693,15 +794,15 @@ export default function ProfileScreen() {
             ]}
             activeOpacity={0.78}>
             <Ionicons
-              name={activeTab === 'saved' ? 'bookmark' : 'bookmark-outline'}
+              name={effectiveTab === 'saved' ? 'bookmark' : 'bookmark-outline'}
               size={15}
-              color={activeTab === 'saved' ? themeColors.primary : themeColors.textSecondary}
+              color={effectiveTab === 'saved' ? themeColors.primary : themeColors.textSecondary}
             />
             <Text
               style={[
                 styles.tabPillText,
                 { color: themeColors.textSecondary },
-                activeTab === 'saved' && { color: themeColors.primary, fontWeight: '700' },
+                effectiveTab === 'saved' && { color: themeColors.primary, fontWeight: '700' },
               ]}>
               Tersimpan
             </Text>
@@ -709,13 +810,13 @@ export default function ProfileScreen() {
               style={[
                 styles.tabCountBadge,
                 { backgroundColor: darkMode ? themeColors.border : '#E2E8F0' },
-                activeTab === 'saved' && { backgroundColor: themeColors.primary },
+                effectiveTab === 'saved' && { backgroundColor: themeColors.primary },
               ]}>
               <Text
                 style={[
                   styles.tabCountText,
                   { color: themeColors.textSecondary },
-                  activeTab === 'saved' && styles.tabCountTextActive,
+                  effectiveTab === 'saved' && styles.tabCountTextActive,
                 ]}>
                 {savedGems.length}
               </Text>
@@ -725,14 +826,14 @@ export default function ProfileScreen() {
           <TouchableOpacity
             onPress={() => setActiveTab('notifications')}
             accessibilityRole="tab"
-            accessibilityState={{ selected: activeTab === 'notifications' }}
+            accessibilityState={{ selected: effectiveTab === 'notifications' }}
             style={[
               styles.tabPill,
               {
                 backgroundColor: darkMode ? themeColors.surfaceSubtle : '#F1F5F9',
                 borderColor: darkMode ? themeColors.border : '#E2E8F0',
               },
-              activeTab === 'notifications' && [
+              effectiveTab === 'notifications' && [
                 styles.tabPillActive,
                 {
                   backgroundColor: themeColors.surface,
@@ -742,33 +843,33 @@ export default function ProfileScreen() {
             ]}
             activeOpacity={0.78}>
             <Ionicons
-              name={activeTab === 'notifications' ? 'notifications' : 'notifications-outline'}
+              name={effectiveTab === 'notifications' ? 'notifications' : 'notifications-outline'}
               size={15}
-              color={activeTab === 'notifications' ? themeColors.primary : themeColors.textSecondary}
+              color={effectiveTab === 'notifications' ? themeColors.primary : themeColors.textSecondary}
             />
             <Text
               style={[
                 styles.tabPillText,
                 { color: themeColors.textSecondary },
-                activeTab === 'notifications' && { color: themeColors.primary, fontWeight: '700' },
+                effectiveTab === 'notifications' && { color: themeColors.primary, fontWeight: '700' },
               ]}>
               Notifikasi
             </Text>
           </TouchableOpacity>
 
-          {showCoursework && (
+          {canInspectDiagnostics && (
             <>
               <TouchableOpacity
                 onPress={() => setActiveTab('storage')}
                 accessibilityRole="tab"
-                accessibilityState={{ selected: activeTab === 'storage' }}
+                accessibilityState={{ selected: effectiveTab === 'storage' }}
                 style={[
                   styles.tabPill,
                   {
                     backgroundColor: darkMode ? themeColors.surfaceSubtle : '#F1F5F9',
                     borderColor: darkMode ? themeColors.border : '#E2E8F0',
                   },
-                  activeTab === 'storage' && [
+                  effectiveTab === 'storage' && [
                     styles.tabPillActive,
                     {
                       backgroundColor: themeColors.surface,
@@ -778,15 +879,15 @@ export default function ProfileScreen() {
                 ]}
                 activeOpacity={0.78}>
                 <Ionicons
-                  name={activeTab === 'storage' ? 'server' : 'server-outline'}
+                  name={effectiveTab === 'storage' ? 'server' : 'server-outline'}
                   size={15}
-                  color={activeTab === 'storage' ? themeColors.primary : themeColors.textSecondary}
+                  color={effectiveTab === 'storage' ? themeColors.primary : themeColors.textSecondary}
                 />
                 <Text
                   style={[
                     styles.tabPillText,
                     { color: themeColors.textSecondary },
-                    activeTab === 'storage' && { color: themeColors.primary, fontWeight: '700' },
+                    effectiveTab === 'storage' && { color: themeColors.primary, fontWeight: '700' },
                   ]}>
                   Penyimpanan
                 </Text>
@@ -795,14 +896,14 @@ export default function ProfileScreen() {
               <TouchableOpacity
                 onPress={() => setActiveTab('cloud')}
                 accessibilityRole="tab"
-                accessibilityState={{ selected: activeTab === 'cloud' }}
+                accessibilityState={{ selected: effectiveTab === 'cloud' }}
                 style={[
                   styles.tabPill,
                   {
                     backgroundColor: darkMode ? themeColors.surfaceSubtle : '#F1F5F9',
                     borderColor: darkMode ? themeColors.border : '#E2E8F0',
                   },
-                  activeTab === 'cloud' && [
+                  effectiveTab === 'cloud' && [
                     styles.tabPillActive,
                     {
                       backgroundColor: themeColors.surface,
@@ -812,15 +913,15 @@ export default function ProfileScreen() {
                 ]}
                 activeOpacity={0.78}>
                 <Ionicons
-                  name={activeTab === 'cloud' ? 'cloud-done' : 'cloud-done-outline'}
+                  name={effectiveTab === 'cloud' ? 'cloud-done' : 'cloud-done-outline'}
                   size={15}
-                  color={activeTab === 'cloud' ? themeColors.primary : themeColors.textSecondary}
+                  color={effectiveTab === 'cloud' ? themeColors.primary : themeColors.textSecondary}
                 />
                 <Text
                   style={[
                     styles.tabPillText,
                     { color: themeColors.textSecondary },
-                    activeTab === 'cloud' && { color: themeColors.primary, fontWeight: '700' },
+                    effectiveTab === 'cloud' && { color: themeColors.primary, fontWeight: '700' },
                   ]}>
                   Status Cloud & Auth
                 </Text>
@@ -835,11 +936,14 @@ export default function ProfileScreen() {
           )}
         </ScrollView>
 
+        {/* Tab Admin (RBAC Protected): Kurasi & Moderasi */}
+        {canAccessAdminPanel && effectiveTab === 'admin' && <AdminCuratorPanel />}
+
         {/* Tab 0: Pembayaran & Menunggu Dibayar (Midtrans) */}
-        {activeTab === 'payments' && <PaymentOrdersView />}
+        {effectiveTab === 'payments' && <PaymentOrdersView />}
 
         {/* Tab 1: Bookings */}
-        {activeTab === 'bookings' && (
+        {effectiveTab === 'bookings' && (
           <View style={styles.sectionBody}>
             {bookings.length > 0 ? (
               bookings.map((b) => {
@@ -1095,7 +1199,7 @@ export default function ProfileScreen() {
         )}
 
         {/* Tab 2: Saved Hidden Gems */}
-        {activeTab === 'saved' && (
+        {effectiveTab === 'saved' && (
           <View style={styles.sectionBody}>
             {savedGems.length > 0 ? (
               savedGems.map((gem) => <GemCard key={gem.id} gem={gem} />)
@@ -1111,11 +1215,11 @@ export default function ProfileScreen() {
           </View>
         )}
 
-        {/* Tab 3: Storage Persistence Manager */}
-        {showCoursework && activeTab === 'storage' && <StorageManagerView />}
+        {/* Tab 3: Storage Persistence Manager (Admin / Coursework) */}
+        {canInspectDiagnostics && effectiveTab === 'storage' && <StorageManagerView />}
 
-        {/* Tab 4: Auth & Supabase Integration Status */}
-        {showCoursework && activeTab === 'cloud' && (
+        {/* Tab 4: Auth & Supabase Integration Status (Admin / Coursework) */}
+        {canInspectDiagnostics && effectiveTab === 'cloud' && (
           <View style={styles.sectionBody}>
             <View style={styles.firebaseCard}>
               <View style={styles.firebaseHeader}>
@@ -1149,6 +1253,9 @@ export default function ProfileScreen() {
                   <>
                     <Text style={styles.configRow}>
                       • Nama Akun: <Text style={styles.codeText}>{user.name}</Text>
+                    </Text>
+                    <Text style={styles.configRow}>
+                      • Peran (RBAC): <Text style={styles.codeText}>{roleMeta.label} ({roleMeta.shortLabel})</Text>
                     </Text>
                     <Text style={styles.configRow}>
                       • Email: <Text style={styles.codeText}>{user.email}</Text>
@@ -1189,7 +1296,7 @@ export default function ProfileScreen() {
         )}
 
         {/* Tab 5: Push Notification & Device Registration */}
-        {activeTab === 'notifications' && (
+        {effectiveTab === 'notifications' && (
           <View style={styles.sectionBody}>
             <DeviceNotificationView />
           </View>
@@ -1381,6 +1488,27 @@ const createStyles = (Colors: ThemePalette) => StyleSheet.create({
     marginTop: 2,
     marginBottom: 4,
   },
+  badgeRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 5,
+  },
+  roleBadgePill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
+    borderRadius: 6,
+    borderWidth: 1,
+  },
+  roleBadgeText: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.3,
+  },
   badgePill: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1390,7 +1518,6 @@ const createStyles = (Colors: ThemePalette) => StyleSheet.create({
     paddingVertical: 3,
     borderRadius: 6,
     alignSelf: 'flex-start',
-    marginTop: 4,
   },
   badgePillText: {
     fontSize: 10,

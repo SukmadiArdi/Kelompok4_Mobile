@@ -38,11 +38,12 @@ export default function GemDetailScreen() {
   const { colors: Colors, darkMode } = useAppTheme();
   const styles = useMemo(() => createStyles(Colors, darkMode), [Colors, darkMode]);
   const { id } = useLocalSearchParams();
-  const { gems, savedGemIds, toggleBookmarkGem, addGemReview, isOnline } = useApp();
-  const { user } = useAuth();
+  const { gems, savedGemIds, toggleBookmarkGem, addGemReview, deleteHiddenGem, isOnline } = useApp();
+  const { user, can } = useAuth();
+  const canModerateGem = can('moderate_hidden_gems');
 
   const gem = gems.find((g) => g.id === id) || gems[0];
-  const isBookmarked = savedGemIds.includes(gem.id);
+  const isBookmarked = gem ? savedGemIds.includes(gem.id) : false;
 
   const [selectedPhotoIdx, setSelectedPhotoIdx] = useState(0);
   const [showReviewModal, setShowReviewModal] = useState(false);
@@ -61,6 +62,40 @@ export default function GemDetailScreen() {
     } else {
       router.replace('/(tabs)/map');
     }
+  };
+
+  if (!gem) {
+    return (
+      <SafeAreaView style={styles.safeArea}>
+        <View style={styles.notFoundBox}>
+          <Ionicons name="map-outline" size={44} color={Colors.textMuted} />
+          <Text style={styles.notFoundTitle}>Destinasi Tidak Ditemukan</Text>
+          <TouchableOpacity style={styles.notFoundBtn} onPress={handleBack} activeOpacity={0.8}>
+            <Text style={styles.notFoundBtnText}>Kembali ke Peta</Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  const handleAdminDeleteGem = () => {
+    if (!canModerateGem) return;
+    Alert.alert(
+      'Moderasi Admin — Hapus Spot?',
+      `Hapus "${gem.name}" dari katalog & peta Hidden Gems?`,
+      [
+        { text: 'Batal', style: 'cancel' },
+        {
+          text: 'Hapus',
+          style: 'destructive',
+          onPress: async () => {
+            await deleteHiddenGem(gem.id);
+            triggerHaptic('warning');
+            handleBack();
+          },
+        },
+      ]
+    );
   };
 
   const getDifficultyColor = (diff: string) => {
@@ -190,6 +225,15 @@ export default function GemDetailScreen() {
             </Pressable>
 
             <View style={styles.rightActions}>
+              {canModerateGem && (
+                <Pressable
+                  onPress={handleAdminDeleteGem}
+                  style={[styles.iconCircle, styles.adminDeleteCircle]}
+                  hitSlop={8}
+                  accessibilityLabel="Moderasi Admin: Hapus Destinasi">
+                  <Ionicons name="trash-outline" size={18} color={Colors.danger} />
+                </Pressable>
+              )}
               <Pressable style={styles.iconCircle} hitSlop={8}>
                 <Feather name="share-2" size={18} color={Colors.text} />
               </Pressable>
@@ -259,6 +303,25 @@ export default function GemDetailScreen() {
           </View>
 
           <Text style={styles.title}>{gem.name}</Text>
+
+          {/* Admin RBAC Moderation Banner */}
+          {canModerateGem && (
+            <View style={styles.adminModerationBar}>
+              <View style={styles.adminModerationInfo}>
+                <Ionicons name="shield-checkmark" size={16} color={Colors.primary} />
+                <Text style={styles.adminModerationText}>
+                  Mode Kurator Admin aktif — Anda memiliki hak moderasi destinasi ini.
+                </Text>
+              </View>
+              <TouchableOpacity
+                style={styles.adminDeleteBtn}
+                onPress={handleAdminDeleteGem}
+                activeOpacity={0.8}>
+                <Ionicons name="trash-outline" size={14} color={Colors.danger} />
+                <Text style={styles.adminDeleteBtnText}>Hapus</Text>
+              </TouchableOpacity>
+            </View>
+          )}
 
           {/* Contributor Card */}
           <View style={styles.contributorBox}>
@@ -1043,6 +1106,76 @@ const createStyles = (Colors: ThemePalette, darkMode: boolean) => StyleSheet.cre
     fontSize: 12,
     color: Colors.textSecondary,
     textAlign: 'center',
+  },
+  notFoundBox: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 24,
+    gap: 12,
+  },
+  notFoundTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: Colors.text,
+  },
+  notFoundBtn: {
+    backgroundColor: Colors.primary,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+    borderRadius: 12,
+  },
+  notFoundBtnText: {
+    color: Colors.onPrimary,
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  adminDeleteCircle: {
+    backgroundColor: Colors.dangerLight,
+    borderWidth: 1,
+    borderColor: Colors.dangerBorder,
+  },
+  adminModerationBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    backgroundColor: Colors.primaryLight,
+    borderWidth: 1,
+    borderColor: Colors.primaryBorder,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: 14,
+  },
+  adminModerationInfo: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  adminModerationText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '600',
+    color: Colors.text,
+    lineHeight: 16,
+  },
+  adminDeleteBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: Colors.dangerLight,
+    borderWidth: 1,
+    borderColor: Colors.dangerBorder,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  adminDeleteBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: Colors.danger,
   },
 
   // Review Modal
