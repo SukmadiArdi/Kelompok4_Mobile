@@ -1,5 +1,7 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
+  FlatList,
+  Platform,
   View,
   Text,
   StyleSheet,
@@ -115,8 +117,8 @@ export default function ExperiencesScreen() {
 
   const [bookingExperience, setBookingExperience] = useState<Experience | null>(null);
   const tabBarOffset = useTabBarBottomOffset();
-  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
-  useScrollToTop(scrollRef);
+  const listRef = useRef<FlatList<Experience> | null>(null);
+  useScrollToTop(listRef);
 
   const filtered = useMemo(() => {
     const matched = filterExperiences(experiences, selectedCategory, priceRange, search);
@@ -162,13 +164,35 @@ export default function ExperiencesScreen() {
   const activePriceLabel = PRICE_OPTIONS.find((opt) => opt.value === priceRange)?.label;
   const activeSortLabel = SORT_OPTIONS.find((opt) => opt.value === sortBy)?.label;
 
+  const isBlockingState =
+    (isLoading && (!experiences || experiences.length === 0)) ||
+    (!!apiError && (!experiences || experiences.length === 0)) ||
+    !experiences ||
+    experiences.length === 0;
+
+  const listData = isBlockingState ? [] : filtered;
+
+  const renderExperienceItem = useCallback(
+    ({ item }: { item: Experience }) => (
+      <ExperienceCard experience={item} onBookPress={setBookingExperience} />
+    ),
+    []
+  );
+
   return (
     <SafeAreaView edges={['top']} style={styles.safeArea}>
       <Header />
 
-      <ScrollView
-        ref={scrollRef}
+      <FlatList
+        ref={listRef}
+        data={listData}
+        keyExtractor={(item) => item.id}
+        renderItem={renderExperienceItem}
         showsVerticalScrollIndicator={false}
+        initialNumToRender={4}
+        maxToRenderPerBatch={4}
+        windowSize={5}
+        removeClippedSubviews={Platform.OS === 'android'}
         refreshControl={
           <RefreshControl
             refreshing={isLoading}
@@ -180,116 +204,112 @@ export default function ExperiencesScreen() {
         contentContainerStyle={[
           styles.scrollContent,
           { paddingBottom: tabBarOffset + 24 },
-        ]}>
-        {/* Title Header */}
-        <View style={styles.titleSection}>
-          <View style={styles.badge}>
-            <Ionicons name="sparkles" size={12} color={Colors.primary} />
-            <Text style={styles.badgeText}>Pemandu Lokal Terverifikasi</Text>
-          </View>
-          <Text style={styles.pageTitle}>Booking Experience</Text>
-          <Text style={styles.pageSubtitle}>
-            Ikuti lokakarya seni adiluhung dan tur tradisi langsung bersama pemandu
-            lokal berlisensi.
-          </Text>
-        </View>
+        ]}
+        ListHeaderComponent={
+          <>
+            {/* Title Header */}
+            <View style={styles.titleSection}>
+              <View style={styles.badge}>
+                <Ionicons name="sparkles" size={12} color={Colors.primary} />
+                <Text style={styles.badgeText}>Pemandu Lokal Terverifikasi</Text>
+              </View>
+              <Text style={styles.pageTitle}>Booking Experience</Text>
+              <Text style={styles.pageSubtitle}>
+                Ikuti lokakarya seni adiluhung dan tur tradisi langsung bersama pemandu
+                lokal berlisensi.
+              </Text>
+            </View>
 
-        {/* Search & Filter */}
-        <SearchBar
-          value={search}
-          onChangeText={setSearch}
-          placeholder="Cari workshop, kota, atau nama pemandu..."
-          onFilterPress={handleOpenFilterModal}
-          filterBadgeCount={activeFiltersCount}
-        />
-
-        {/* Category Pills */}
-        <CategoryPills
-          categories={CATEGORIES}
-          activeCategory={selectedCategory}
-          onSelectCategory={setSelectedCategory}
-        />
-
-        {/* Active Filter Chips Strip */}
-        {activeFiltersCount > 0 && (
-          <View style={styles.activeFiltersBar}>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.activeFiltersScroll}>
-              {selectedCategory !== 'Semua' && (
-                <Pressable
-                  onPress={() => setSelectedCategory('Semua')}
-                  style={styles.activeFilterChip}>
-                  <Text style={styles.activeFilterChipText}>{selectedCategory}</Text>
-                  <Feather name="x" size={12} color={Colors.primary} />
-                </Pressable>
-              )}
-
-              {priceRange !== 'all' && activePriceLabel && (
-                <Pressable
-                  onPress={() => setPriceRange('all')}
-                  style={styles.activeFilterChip}>
-                  <Text style={styles.activeFilterChipText}>{activePriceLabel}</Text>
-                  <Feather name="x" size={12} color={Colors.primary} />
-                </Pressable>
-              )}
-
-              {sortBy !== 'popular' && activeSortLabel && (
-                <Pressable
-                  onPress={() => setSortBy('popular')}
-                  style={styles.activeFilterChip}>
-                  <Text style={styles.activeFilterChipText}>{activeSortLabel}</Text>
-                  <Feather name="x" size={12} color={Colors.primary} />
-                </Pressable>
-              )}
-
-              <Pressable onPress={handleResetAll} style={styles.clearAllBtn}>
-                <Text style={styles.clearAllBtnText}>Reset Semua</Text>
-              </Pressable>
-            </ScrollView>
-          </View>
-        )}
-
-        {/* Results Counter */}
-        <View style={styles.resultsInfo}>
-          <Text style={styles.resultsCount}>
-            Menampilkan <Text style={styles.boldText}>{filtered.length}</Text> Pengalaman Budaya
-          </Text>
-        </View>
-
-        {/* State-driven Content Rendering: Loading -> Error -> Empty -> List */}
-        {isLoading && (!experiences || experiences.length === 0) ? (
-          <LoadingView message="Memuat data pengalaman budaya..." />
-        ) : apiError && (!experiences || experiences.length === 0) ? (
-          <ErrorView
-            title="Gagal Mengambil Data"
-            message={apiError}
-            onRetry={refreshApiData}
-          />
-        ) : !experiences || experiences.length === 0 ? (
-          <EmptyView
-            title="Belum Ada Pengalaman Budaya"
-            subtitle="Katalog tur dan lokakarya budaya belum tersedia dari server."
-            onRefresh={refreshApiData}
-          />
-        ) : filtered.length === 0 ? (
-          <EmptyView
-            icon="search-outline"
-            title="Tidak Ada Pengalaman Ditemukan"
-            subtitle="Coba gunakan kata kunci pencarian lain atau atur ulang filter."
-            onRefresh={handleResetAll}
-          />
-        ) : (
-          filtered.map((exp) => (
-            <ExperienceCard
-              key={exp.id}
-              experience={exp}
-              onBookPress={(item) => setBookingExperience(item)}
+            {/* Search & Filter */}
+            <SearchBar
+              value={search}
+              onChangeText={setSearch}
+              placeholder="Cari workshop, kota, atau nama pemandu..."
+              onFilterPress={handleOpenFilterModal}
+              filterBadgeCount={activeFiltersCount}
             />
-          ))
-        )}
-      </ScrollView>
+
+            {/* Category Pills */}
+            <CategoryPills
+              categories={CATEGORIES}
+              activeCategory={selectedCategory}
+              onSelectCategory={setSelectedCategory}
+            />
+
+            {/* Active Filter Chips Strip */}
+            {activeFiltersCount > 0 && (
+              <View style={styles.activeFiltersBar}>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.activeFiltersScroll}>
+                  {selectedCategory !== 'Semua' && (
+                    <Pressable
+                      onPress={() => setSelectedCategory('Semua')}
+                      style={styles.activeFilterChip}>
+                      <Text style={styles.activeFilterChipText}>{selectedCategory}</Text>
+                      <Feather name="x" size={12} color={Colors.primary} />
+                    </Pressable>
+                  )}
+
+                  {priceRange !== 'all' && activePriceLabel && (
+                    <Pressable
+                      onPress={() => setPriceRange('all')}
+                      style={styles.activeFilterChip}>
+                      <Text style={styles.activeFilterChipText}>{activePriceLabel}</Text>
+                      <Feather name="x" size={12} color={Colors.primary} />
+                    </Pressable>
+                  )}
+
+                  {sortBy !== 'popular' && activeSortLabel && (
+                    <Pressable
+                      onPress={() => setSortBy('popular')}
+                      style={styles.activeFilterChip}>
+                      <Text style={styles.activeFilterChipText}>{activeSortLabel}</Text>
+                      <Feather name="x" size={12} color={Colors.primary} />
+                    </Pressable>
+                  )}
+
+                  <Pressable onPress={handleResetAll} style={styles.clearAllBtn}>
+                    <Text style={styles.clearAllBtnText}>Reset Semua</Text>
+                  </Pressable>
+                </ScrollView>
+              </View>
+            )}
+
+            {/* Results Counter */}
+            <View style={styles.resultsInfo}>
+              <Text style={styles.resultsCount}>
+                Menampilkan <Text style={styles.boldText}>{filtered.length}</Text> Pengalaman Budaya
+              </Text>
+            </View>
+          </>
+        }
+        ListEmptyComponent={
+          isLoading && (!experiences || experiences.length === 0) ? (
+            <LoadingView message="Memuat data pengalaman budaya..." />
+          ) : apiError && (!experiences || experiences.length === 0) ? (
+            <ErrorView
+              title="Gagal Mengambil Data"
+              message={apiError}
+              onRetry={refreshApiData}
+            />
+          ) : !experiences || experiences.length === 0 ? (
+            <EmptyView
+              title="Belum Ada Pengalaman Budaya"
+              subtitle="Katalog tur dan lokakarya budaya belum tersedia dari server."
+              onRefresh={refreshApiData}
+            />
+          ) : (
+            <EmptyView
+              icon="search-outline"
+              title="Tidak Ada Pengalaman Ditemukan"
+              subtitle="Coba gunakan kata kunci pencarian lain atau atur ulang filter."
+              onRefresh={handleResetAll}
+            />
+          )
+        }
+      />
 
       {/* Filter & Sort Modal */}
       <CatalogFilterModal

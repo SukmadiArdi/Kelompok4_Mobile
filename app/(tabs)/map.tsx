@@ -1,5 +1,7 @@
-import React, { useState, useRef, useMemo, useCallback } from 'react';
+import React, { useState, useRef, useMemo, useCallback, useEffect } from 'react';
 import {
+  ActivityIndicator,
+  Platform,
   View,
   Text,
   StyleSheet,
@@ -13,7 +15,7 @@ import {
   Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useScrollToTop } from 'expo-router';
+import { useFocusEffect, useScrollToTop } from 'expo-router';
 import { Ionicons, Feather } from '@expo/vector-icons';
 import { useAppTheme, ThemePalette } from '@/src/hooks/useAppTheme';
 import { useApp } from '@/src/context/AppContext';
@@ -114,7 +116,32 @@ export default function MapScreen() {
   const { colors: Colors, darkMode } = useAppTheme();
   const styles = useMemo(() => createStyles(Colors, darkMode), [Colors, darkMode]);
   const { gems, addHiddenGem, isLoading, isOnline, refreshApiData } = useApp();
-  const gps = useLokaltripLocation();
+  const [isFocused, setIsFocused] = useState(true);
+  const [isMapReady, setIsMapReady] = useState(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      setIsFocused(true);
+      return () => setIsFocused(false);
+    }, [])
+  );
+
+  // Tunda mount WebView peta 2 frame setelah animasi perpindahan tab dimulai agar transisi tetap mulus
+  useEffect(() => {
+    if (isMapReady) return;
+    let frame2: number | null = null;
+    const frame1 = requestAnimationFrame(() => {
+      frame2 = requestAnimationFrame(() => {
+        setIsMapReady(true);
+      });
+    });
+    return () => {
+      cancelAnimationFrame(frame1);
+      if (frame2 !== null) cancelAnimationFrame(frame2);
+    };
+  }, [isMapReady]);
+
+  const gps = useLokaltripLocation({ enabled: isFocused });
   const tabBarOffset = useTabBarBottomOffset();
   const listRef = useRef<FlatList<HiddenGem> | null>(null);
   useScrollToTop(listRef);
@@ -443,9 +470,10 @@ export default function MapScreen() {
         nestedScrollEnabled={true}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
-        initialNumToRender={5}
-        maxToRenderPerBatch={5}
+        initialNumToRender={4}
+        maxToRenderPerBatch={4}
         windowSize={5}
+        removeClippedSubviews={Platform.OS === 'android'}
         refreshControl={
           <RefreshControl
             refreshing={isLoading}
@@ -670,16 +698,37 @@ export default function MapScreen() {
         {/* Map View Mode */}
         {viewMode === 'map' && (
           <>
-            <InteractiveMap
-              gems={filteredGems}
-              selectedGem={activeGem}
-              onSelectGem={(gem) => setSelectedGemId(gem.id)}
-              userLocation={userMapLocation}
-              nearestGemId={nearestGemId}
-              recommendedGemIds={recommendedGemIds}
-              distanceMap={distanceLabelMap}
-              onRequestUserLocation={gps.refreshLocation}
-            />
+            {isMapReady ? (
+              <InteractiveMap
+                gems={filteredGems}
+                selectedGem={activeGem}
+                onSelectGem={(gem) => setSelectedGemId(gem.id)}
+                userLocation={userMapLocation}
+                nearestGemId={nearestGemId}
+                recommendedGemIds={recommendedGemIds}
+                distanceMap={distanceLabelMap}
+                onRequestUserLocation={gps.refreshLocation}
+              />
+            ) : (
+              <View
+                style={{
+                  height: 300,
+                  marginHorizontal: 20,
+                  marginBottom: 14,
+                  borderRadius: 18,
+                  backgroundColor: Colors.surface,
+                  borderWidth: 1,
+                  borderColor: Colors.border,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 10,
+                }}>
+                <ActivityIndicator size="small" color={Colors.primary} />
+                <Text style={{ fontSize: 12, color: Colors.textSecondary }}>
+                  Menyiapkan peta interaktif...
+                </Text>
+              </View>
+            )}
 
             {/* Highlight Strip: Wisata Terdekat & Spot Rekomendasi */}
             {filteredGems.length > 0 && (

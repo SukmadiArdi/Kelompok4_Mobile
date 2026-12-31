@@ -1,5 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
+  FlatList,
+  Platform,
   View,
   Text,
   StyleSheet,
@@ -65,7 +67,7 @@ export default function HomeScreen() {
     userPreferences,
   } = useApp();
   const { user, isAuthenticated } = useAuth();
-  const gps = useLokaltripLocation();
+  const gps = useLokaltripLocation({ watch: false });
   const weatherDestinations = useMemo(() => getWeatherDestinations(gems), [gems]);
 
   // Titik cuaca lokasi terkini (dibulatkan ke 2 desimal ~1,1 km agar tidak spam API saat GPS bergeser kecil)
@@ -148,36 +150,48 @@ export default function HomeScreen() {
     );
   };
 
-  // Filter based on trimmed search query across key fields
+  // Filter based on trimmed search query across key fields (memoized to avoid recomputation on scroll/focus)
   const searchQuery = search.trim().toLowerCase();
 
-  const filteredExperiences = (experiences || []).filter((e) => {
-    if (!e) return false;
-    if (!searchQuery) return true;
-    const fields = [e.title, e.location, e.city, e.province, e.category, e.guide?.name];
-    return fields.some((field) => (field || '').toLowerCase().includes(searchQuery));
-  });
+  const filteredExperiences = useMemo(() => {
+    return (experiences || []).filter((e) => {
+      if (!e) return false;
+      if (!searchQuery) return true;
+      const fields = [e.title, e.location, e.city, e.province, e.category, e.guide?.name];
+      return fields.some((field) => (field || '').toLowerCase().includes(searchQuery));
+    });
+  }, [experiences, searchQuery]);
 
-  const filteredGems = (gems || []).filter((g) => {
-    if (!g) return false;
-    if (!searchQuery) return true;
-    const fields = [g.name, g.location, g.city, g.province, g.category];
-    return fields.some((field) => (field || '').toLowerCase().includes(searchQuery));
-  });
+  const filteredGems = useMemo(() => {
+    return (gems || []).filter((g) => {
+      if (!g) return false;
+      if (!searchQuery) return true;
+      const fields = [g.name, g.location, g.city, g.province, g.category];
+      return fields.some((field) => (field || '').toLowerCase().includes(searchQuery));
+    });
+  }, [gems, searchQuery]);
 
-  const filteredProducts = (products || []).filter((p) => {
-    if (!p) return false;
-    if (!searchQuery) return true;
-    const fields = [
-      p.name,
-      p.category,
-      p.artisan?.name,
-      p.artisan?.village,
-      p.artisan?.city,
-      p.artisan?.province,
-    ];
-    return fields.some((field) => (field || '').toLowerCase().includes(searchQuery));
-  });
+  // Show top 10 highlight gems on Home carousel when not searching (all 36 live in Jelajah Map)
+  const homePreviewGems = useMemo(
+    () => (searchQuery ? filteredGems : filteredGems.slice(0, 10)),
+    [filteredGems, searchQuery]
+  );
+
+  const filteredProducts = useMemo(() => {
+    return (products || []).filter((p) => {
+      if (!p) return false;
+      if (!searchQuery) return true;
+      const fields = [
+        p.name,
+        p.category,
+        p.artisan?.name,
+        p.artisan?.village,
+        p.artisan?.city,
+        p.artisan?.province,
+      ];
+      return fields.some((field) => (field || '').toLowerCase().includes(searchQuery));
+    });
+  }, [products, searchQuery]);
 
   const totalSearchMatches =
     filteredExperiences.length + filteredGems.length + filteredProducts.length;
@@ -451,19 +465,24 @@ export default function HomeScreen() {
               />
             )
           ) : (
-            <ScrollView
+            <FlatList
+              data={filteredExperiences}
+              keyExtractor={(item) => item.id}
               horizontal
               showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.horizontalList}>
-              {filteredExperiences.map((exp) => (
+              contentContainerStyle={styles.horizontalList}
+              initialNumToRender={3}
+              maxToRenderPerBatch={3}
+              windowSize={3}
+              removeClippedSubviews={Platform.OS === 'android'}
+              renderItem={({ item }) => (
                 <ExperienceCard
-                  key={exp.id}
-                  experience={exp}
+                  experience={item}
                   horizontal={true}
-                  onBookPress={(item) => setSelectedExpForBooking(item)}
+                  onBookPress={setSelectedExpForBooking}
                 />
-              ))}
-            </ScrollView>
+              )}
+            />
           )}
         </View>
 
@@ -502,14 +521,18 @@ export default function HomeScreen() {
               />
             )
           ) : (
-            <ScrollView
+            <FlatList
+              data={homePreviewGems}
+              keyExtractor={(item) => item.id}
               horizontal
               showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.horizontalList}>
-              {filteredGems.map((gem) => (
-                <GemCard key={gem.id} gem={gem} horizontal={true} />
-              ))}
-            </ScrollView>
+              contentContainerStyle={styles.horizontalList}
+              initialNumToRender={3}
+              maxToRenderPerBatch={3}
+              windowSize={3}
+              removeClippedSubviews={Platform.OS === 'android'}
+              renderItem={({ item }) => <GemCard gem={item} horizontal={true} />}
+            />
           )}
         </View>
 
@@ -548,14 +571,18 @@ export default function HomeScreen() {
               />
             )
           ) : (
-            <ScrollView
+            <FlatList
+              data={filteredProducts}
+              keyExtractor={(item) => item.id}
               horizontal
               showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.horizontalList}>
-              {filteredProducts.map((product) => (
-                <ProductCard key={product.id} product={product} horizontal={true} />
-              ))}
-            </ScrollView>
+              contentContainerStyle={styles.horizontalList}
+              initialNumToRender={3}
+              maxToRenderPerBatch={3}
+              windowSize={3}
+              removeClippedSubviews={Platform.OS === 'android'}
+              renderItem={({ item }) => <ProductCard product={item} horizontal={true} />}
+            />
           )}
         </View>
 

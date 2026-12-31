@@ -25,7 +25,7 @@ interface HeaderProps {
   rightAction?: React.ReactNode;
 }
 
-export const Header: React.FC<HeaderProps> = ({
+const HeaderComponent: React.FC<HeaderProps> = ({
   title,
   subtitle,
   showBack = false,
@@ -298,5 +298,8 @@ const styles = StyleSheet.create({
     borderColor: Colors.surface,
   },
 });
+
+export const Header = React.memo(HeaderComponent);
+Header.displayName = 'Header';
 
 export default Header;

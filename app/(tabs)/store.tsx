@@ -1,5 +1,7 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useCallback, useState, useEffect, useMemo, useRef } from 'react';
 import {
+  FlatList,
+  Platform,
   View,
   Text,
   StyleSheet,
@@ -122,8 +124,8 @@ export default function StoreScreen() {
   const [tempSortBy, setTempSortBy] = useState<ProductSortOption>('popular');
 
   const tabBarOffset = useTabBarBottomOffset();
-  const scrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
-  useScrollToTop(scrollRef);
+  const listRef = useRef<FlatList<ArtisanProduct> | null>(null);
+  useScrollToTop(listRef);
 
   useEffect(() => {
     if (!products || products.length === 0) {
@@ -183,13 +185,33 @@ export default function StoreScreen() {
     }).format(price);
   };
 
+  const isBlockingState =
+    (isLoading && (!products || products.length === 0)) ||
+    (!!apiError && (!products || products.length === 0)) ||
+    !products ||
+    products.length === 0;
+
+  const listData = isBlockingState ? [] : filteredProducts;
+
+  const renderProductItem = useCallback(
+    ({ item }: { item: ArtisanProduct }) => <ProductCard product={item} />,
+    []
+  );
+
   return (
     <SafeAreaView edges={['top']} style={styles.safeArea}>
       <Header />
 
-      <ScrollView
-        ref={scrollRef}
+      <FlatList
+        ref={listRef}
+        data={listData}
+        keyExtractor={(item) => item.id}
+        renderItem={renderProductItem}
         showsVerticalScrollIndicator={false}
+        initialNumToRender={4}
+        maxToRenderPerBatch={4}
+        windowSize={5}
+        removeClippedSubviews={Platform.OS === 'android'}
         refreshControl={
           <RefreshControl
             refreshing={isLoading}
@@ -201,91 +223,95 @@ export default function StoreScreen() {
         contentContainerStyle={[
           styles.scrollContent,
           { paddingBottom: cartCount > 0 ? tabBarOffset + 88 : tabBarOffset + 24 },
-        ]}>
-        {/* Title Header */}
-        <View style={styles.titleSection}>
-          <View style={styles.badge}>
-            <Ionicons name="sparkles" size={12} color={Colors.accent} />
-            <Text style={styles.badgeText}>Kerajinan Autentik 100% Asli</Text>
-          </View>
-          <Text style={styles.pageTitle}>Artisan Store</Text>
-          <Text style={styles.pageSubtitle}>
-            Marketplace kerajinan tangan lokal. Beli karya langsung dari tangan
-            pengrajin nusantara tanpa perantara.
-          </Text>
-        </View>
+        ]}
+        ListHeaderComponent={
+          <>
+            {/* Title Header */}
+            <View style={styles.titleSection}>
+              <View style={styles.badge}>
+                <Ionicons name="sparkles" size={12} color={Colors.accent} />
+                <Text style={styles.badgeText}>Kerajinan Autentik 100% Asli</Text>
+              </View>
+              <Text style={styles.pageTitle}>Artisan Store</Text>
+              <Text style={styles.pageSubtitle}>
+                Marketplace kerajinan tangan lokal. Beli karya langsung dari tangan
+                pengrajin nusantara tanpa perantara.
+              </Text>
+            </View>
 
-        {/* Search & Filter */}
-        <SearchBar
-          value={search}
-          onChangeText={setSearch}
-          placeholder="Cari kain tenun, gerabah, pengrajin, kota..."
-          onFilterPress={handleOpenFilterModal}
-          filterBadgeCount={activeFiltersCount}
-        />
+            {/* Search & Filter */}
+            <SearchBar
+              value={search}
+              onChangeText={setSearch}
+              placeholder="Cari kain tenun, gerabah, pengrajin, kota..."
+              onFilterPress={handleOpenFilterModal}
+              filterBadgeCount={activeFiltersCount}
+            />
 
-        {/* Category Pills */}
-        <CategoryPills
-          categories={CATEGORIES}
-          activeCategory={selectedCategory}
-          onSelectCategory={setSelectedCategory}
-        />
+            {/* Category Pills */}
+            <CategoryPills
+              categories={CATEGORIES}
+              activeCategory={selectedCategory}
+              onSelectCategory={setSelectedCategory}
+            />
 
-        {/* Active Filter Chips Strip */}
-        {activeFiltersCount > 0 && (
-          <View style={styles.activeFiltersBar}>
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.activeFiltersScroll}>
-              {selectedCategory !== 'Semua' && (
-                <Pressable
-                  onPress={() => setSelectedCategory('Semua')}
-                  style={styles.activeFilterChip}>
-                  <Text style={styles.activeFilterChipText}>{selectedCategory}</Text>
-                  <Feather name="x" size={12} color={Colors.primary} />
-                </Pressable>
-              )}
+            {/* Active Filter Chips Strip */}
+            {activeFiltersCount > 0 && (
+              <View style={styles.activeFiltersBar}>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.activeFiltersScroll}>
+                  {selectedCategory !== 'Semua' && (
+                    <Pressable
+                      onPress={() => setSelectedCategory('Semua')}
+                      style={styles.activeFilterChip}>
+                      <Text style={styles.activeFilterChipText}>{selectedCategory}</Text>
+                      <Feather name="x" size={12} color={Colors.primary} />
+                    </Pressable>
+                  )}
 
-              {priceRange !== 'all' && activePriceLabel && (
-                <Pressable
-                  onPress={() => setPriceRange('all')}
-                  style={styles.activeFilterChip}>
-                  <Text style={styles.activeFilterChipText}>{activePriceLabel}</Text>
-                  <Feather name="x" size={12} color={Colors.primary} />
-                </Pressable>
-              )}
+                  {priceRange !== 'all' && activePriceLabel && (
+                    <Pressable
+                      onPress={() => setPriceRange('all')}
+                      style={styles.activeFilterChip}>
+                      <Text style={styles.activeFilterChipText}>{activePriceLabel}</Text>
+                      <Feather name="x" size={12} color={Colors.primary} />
+                    </Pressable>
+                  )}
 
-              {sortBy !== 'popular' && activeSortLabel && (
-                <Pressable
-                  onPress={() => setSortBy('popular')}
-                  style={styles.activeFilterChip}>
-                  <Text style={styles.activeFilterChipText}>{activeSortLabel}</Text>
-                  <Feather name="x" size={12} color={Colors.primary} />
-                </Pressable>
-              )}
+                  {sortBy !== 'popular' && activeSortLabel && (
+                    <Pressable
+                      onPress={() => setSortBy('popular')}
+                      style={styles.activeFilterChip}>
+                      <Text style={styles.activeFilterChipText}>{activeSortLabel}</Text>
+                      <Feather name="x" size={12} color={Colors.primary} />
+                    </Pressable>
+                  )}
 
-              <Pressable onPress={handleResetAll} style={styles.clearAllBtn}>
-                <Text style={styles.clearAllBtnText}>Reset Semua</Text>
-              </Pressable>
-            </ScrollView>
-          </View>
-        )}
+                  <Pressable onPress={handleResetAll} style={styles.clearAllBtn}>
+                    <Text style={styles.clearAllBtnText}>Reset Semua</Text>
+                  </Pressable>
+                </ScrollView>
+              </View>
+            )}
 
-        {/* Maestro Artisan Spotlight */}
-        <ArtisanSpotlight products={products} />
+            {/* Maestro Artisan Spotlight */}
+            <ArtisanSpotlight products={products} />
 
-        {/* Product Catalog Section */}
-        <View style={styles.catalogSection}>
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Etalase Kerajinan Pilihan</Text>
-            <Text style={styles.sectionCount}>
-              {filteredProducts.length} Produk Tersedia
-            </Text>
-          </View>
-
-          {/* State-driven Content Rendering: Loading -> Error -> Empty -> List */}
-          {isLoading && (!products || products.length === 0) ? (
+            {/* Product Catalog Section Header */}
+            <View style={styles.catalogSection}>
+              <View style={styles.sectionHeader}>
+                <Text style={styles.sectionTitle}>Etalase Kerajinan Pilihan</Text>
+                <Text style={styles.sectionCount}>
+                  {filteredProducts.length} Produk Tersedia
+                </Text>
+              </View>
+            </View>
+          </>
+        }
+        ListEmptyComponent={
+          isLoading && (!products || products.length === 0) ? (
             <LoadingView message="Memuat data produk kerajinan..." />
           ) : apiError && (!products || products.length === 0) ? (
             <ErrorView
@@ -299,20 +325,16 @@ export default function StoreScreen() {
               subtitle="Katalog kerajinan tangan dari server belum tersedia saat ini."
               onRefresh={refreshApiData}
             />
-          ) : filteredProducts.length === 0 ? (
+          ) : (
             <EmptyView
               icon="search-outline"
               title="Produk Tidak Ditemukan"
               subtitle="Coba gunakan kata kunci pencarian lain atau atur ulang filter."
               onRefresh={handleResetAll}
             />
-          ) : (
-            filteredProducts.map((prod) => (
-              <ProductCard key={prod.id} product={prod} />
-            ))
-          )}
-        </View>
-      </ScrollView>
+          )
+        }
+      />
 
       {/* Filter & Sort Modal */}
       <CatalogFilterModal
